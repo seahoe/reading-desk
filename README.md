@@ -137,6 +137,7 @@
 | `ReaderAppearance.js` | 微信读书网页的阅读样式 |
 | `ReaderFonts.cs`、`assets/fonts/` | 本地字体、内置字体资源与对应许可证 |
 | `ReadingStats.cs` | 首页阅读统计、微信读书 Skill API 调用与年度热点图 |
+| `app.manifest` | DPI 感知声明，让界面与网页按显示器缩放比例原生渲染 |
 | `Build.ps1` | 下载构建依赖并生成单文件 EXE |
 
 阅读进度、微信读书 API Key 和偏好写入 `%LOCALAPPDATA%\ReadingDesk\settings.xml`，导入后的书籍副本位于所选工作目录。旧版默认将副本放在 `%LOCALAPPDATA%\ReadingDesk\books\`，升级后可选择该目录继续读取。WebView2 网页资料保存在应用数据目录的 `web\` 下。

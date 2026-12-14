@@ -520,6 +520,7 @@ internal sealed class ReaderDirectoryDialog : Form
 {
     public ReaderDirectoryDialog(string previous, string next)
     {
+        SuspendLayout();
         Text = "切换工作目录";
         ClientSize = new Size(510, 290);
         StartPosition = FormStartPosition.CenterParent;
@@ -542,6 +543,7 @@ internal sealed class ReaderDirectoryDialog : Form
         AddAction("复制并切换", 380, 110, DialogResult.Yes, ReaderButtonStyle.Accent);
         CancelButton = cancel;
         Shown += delegate { cancel.Focus(); };
+        ResumeLayout(false);
     }
 
     private void AddPath(string label, string path, int top)
@@ -581,6 +583,7 @@ internal sealed class ReaderLibraryDialog : Form
 
     public ReaderLibraryDialog(IList<Book> books, Book current)
     {
+        SuspendLayout();
         Text = "管理书架";
         ClientSize = new Size(464, 352);
         StartPosition = FormStartPosition.CenterParent;
@@ -679,6 +682,7 @@ internal sealed class ReaderLibraryDialog : Form
             CancelButton = close;
             list.Focus();
         };
+        ResumeLayout(false);
     }
 
     private static Label LabelAt(string text, int x, int y, int width, int height, Font font, Color foreground)

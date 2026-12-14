@@ -6,6 +6,21 @@ param(
 
 $ErrorActionPreference = 'Stop'
 
+function Get-Sha256([string]$Path) {
+    $sha = [System.Security.Cryptography.SHA256]::Create()
+    try {
+        $stream = [System.IO.File]::OpenRead($Path)
+        try {
+            $bytes = $sha.ComputeHash($stream)
+        } finally {
+            $stream.Dispose()
+        }
+    } finally {
+        $sha.Dispose()
+    }
+    return ([System.BitConverter]::ToString($bytes) -replace '-', '')
+}
+
 if (-not [Environment]::Is64BitOperatingSystem) {
     throw 'A 64-bit Windows installation is required to build the x64 executable.'
 }
@@ -25,7 +40,12 @@ if (!(Test-Path -LiteralPath $package)) {
             [Net.ServicePointManager]::SecurityProtocol -bor [Net.SecurityProtocolType]::Tls12
     } catch { }
     try {
-        Invoke-WebRequest -Uri "https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$webviewVersion/microsoft.web.webview2.$webviewVersion.nupkg" -UseBasicParsing -OutFile $download
+        $client = New-Object System.Net.WebClient
+        try {
+            $client.DownloadFile("https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$webviewVersion/microsoft.web.webview2.$webviewVersion.nupkg", $download)
+        } finally {
+            $client.Dispose()
+        }
     } catch {
         throw "Failed to download the WebView2 SDK. Download it manually from https://api.nuget.org/v3-flatcontainer/microsoft.web.webview2/$webviewVersion/microsoft.web.webview2.$webviewVersion.nupkg and save it as $package. Details: $($_.Exception.Message)"
     }
@@ -91,6 +111,10 @@ $forms = Join-Path $build 'Microsoft.Web.WebView2.WinForms.dll'
 $loader = Join-Path $build 'WebView2Loader.dll'
 $appearance = Join-Path $PSScriptRoot 'ReaderAppearance.js'
 $icon = Join-Path $PSScriptRoot 'ReadingDesk.ico'
+$manifest = Join-Path $PSScriptRoot 'app.manifest'
+if (!(Test-Path -LiteralPath $manifest)) {
+    throw "The application manifest was not found: $manifest"
+}
 $assembly = Join-Path $build 'AssemblyInfo.cs'
 
 @"
@@ -106,7 +130,7 @@ using System.Reflection;
 "@ | Set-Content -LiteralPath $assembly -Encoding UTF8
 
 $arguments = @('/nologo', '/target:winexe', '/platform:x64', '/optimize+', '/codepage:65001',
-    "/out:$exe", "/win32icon:$icon", "/reference:$core", "/reference:$forms",
+    "/out:$exe", "/win32icon:$icon", "/win32manifest:$manifest", "/reference:$core", "/reference:$forms",
     '/reference:System.IO.Compression.dll', '/reference:System.IO.Compression.FileSystem.dll',
     "/resource:$core,Microsoft.Web.WebView2.Core.dll", "/resource:$forms,Microsoft.Web.WebView2.WinForms.dll",
     "/resource:$loader,WebView2Loader.dll", "/resource:$appearance,ReaderAppearance.js",
@@ -123,8 +147,8 @@ foreach ($fontResource in $fontResources) {
 & $compiler @arguments
 if ($LASTEXITCODE) { throw 'EXE build failed.' }
 
-$file = Get-Item -LiteralPath $exe
-$hash = (Get-FileHash -LiteralPath $exe -Algorithm SHA256).Hash
+$file = New-Object System.IO.FileInfo($exe)
+$hash = Get-Sha256 $exe
 Write-Host ("Built:    {0}" -f $file.FullName)
 Write-Host ("Version:  {0}" -f $Version)
 Write-Host ("Size:     {0:N0} bytes" -f $file.Length)

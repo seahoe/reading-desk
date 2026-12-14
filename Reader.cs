@@ -284,6 +284,8 @@ internal sealed class ReaderWindow : Form
 
     public ReaderWindow()
     {
+        // 先挂起布局，等控件树全部创建完再统一按 DPI 缩放一次。
+        SuspendLayout();
         state = LoadState();
         foreach (Book book in state.Library.Where(book => book.Folder == null))
         {
@@ -292,6 +294,8 @@ internal sealed class ReaderWindow : Form
         }
         shelf = new ReaderShelfPicker(shelfBooks);
         Text = "阅读桌面";
+        // 以 96 DPI 作为设计基准，运行时按实际 DPI 缩放；DPI 感知由 app.manifest 声明。
+        AutoScaleDimensions = new SizeF(96F, 96F);
         AutoScaleMode = AutoScaleMode.Dpi;
         Font = ReaderTheme.Interface;
         BackColor = ReaderTheme.Surface;
@@ -348,6 +352,7 @@ internal sealed class ReaderWindow : Form
         ResizeBegin += delegate { BeginReadingResize(); };
         ResizeEnd += delegate { EndReadingResize(); };
         ApplyAppearance();
+        ResumeLayout(false);
     }
 
     private Panel BuildHeader()
@@ -2293,7 +2298,9 @@ internal sealed class ReaderWindow : Form
     private void SaveState()
     {
         SaveProgress();
-        state.Window = WindowState == FormWindowState.Normal ? Bounds : borderlessRestoreBounds ?? RestoreBounds;
+        Rectangle bounds = WindowState == FormWindowState.Normal ? Bounds : borderlessRestoreBounds ?? RestoreBounds;
+        // 保存 96 DPI 逻辑坐标，避免下次启动时 AutoScaleMode.Dpi 把尺寸再次放大。
+        state.Window = ToLogicalBounds(bounds);
         state.LocalTab = localSelected;
         state.ActiveView = (int)currentView;
         string temporary = StateFile + ".tmp";
@@ -2303,11 +2310,42 @@ internal sealed class ReaderWindow : Form
         else File.Move(temporary, StateFile);
     }
 
+    private Rectangle ToLogicalBounds(Rectangle bounds)
+    {
+        float scale;
+        using (var graphics = CreateGraphics())
+            scale = graphics.DpiX / 96f;
+        if (scale <= 0f) scale = 1f;
+        return new Rectangle(
+            (int)Math.Round(bounds.X / scale),
+            (int)Math.Round(bounds.Y / scale),
+            Math.Max(1, (int)Math.Round(bounds.Width / scale)),
+            Math.Max(1, (int)Math.Round(bounds.Height / scale)));
+    }
+
     private void SaveQuietly()
     {
         try { SaveState(); }
         catch (IOException) { }
         catch (UnauthorizedAccessException) { }
+    }
+
+    protected override void OnLoad(EventArgs args)
+    {
+        base.OnLoad(args);
+        FitToWorkingArea();
+    }
+
+    // 缩放后的窗口可能超出屏幕，尤其是小屏笔记本以 150% 显示时。
+    private void FitToWorkingArea()
+    {
+        Rectangle work = Screen.FromRectangle(Bounds).WorkingArea;
+        int width = Math.Min(Width, work.Width);
+        int height = Math.Min(Height, work.Height);
+        int left = Math.Max(work.Left, Math.Min(Left, work.Right - width));
+        int top = Math.Max(work.Top, Math.Min(Top, work.Bottom - height));
+        if (width != Width || height != Height || left != Left || top != Top)
+            Bounds = new Rectangle(left, top, width, height);
     }
 
     protected override void OnHandleCreated(EventArgs args)

@@ -1743,6 +1743,7 @@ internal sealed class ApiKeyDialog : Form
 
     public ApiKeyDialog(string current)
     {
+        SuspendLayout();
         Text = "微信读书 API Key";
         FormBorderStyle = FormBorderStyle.FixedDialog;
         MaximizeBox = false;
@@ -1750,6 +1751,8 @@ internal sealed class ApiKeyDialog : Form
         ShowInTaskbar = false;
         StartPosition = FormStartPosition.CenterParent;
         ClientSize = new Size(470, 264);
+        AutoScaleDimensions = new SizeF(96, 96);
+        AutoScaleMode = AutoScaleMode.Dpi;
         BackColor = ReaderTheme.Paper;
         Font = ReaderTheme.Interface;
 
@@ -1839,6 +1842,7 @@ internal sealed class ApiKeyDialog : Form
         AcceptButton = save;
         CancelButton = cancel;
         Controls.AddRange(new Control[] { title, description, input, note, link, save, cancel, clear });
+        ResumeLayout(false);
     }
 
     private void OpenApiKeyPage()
