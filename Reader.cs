@@ -19,6 +19,7 @@ public sealed class ReaderState
     public Rectangle Window { get; set; }
     public bool Pinned { get; set; }
     public bool HideOnLeave { get; set; }
+    public int DarkMode { get; set; }
     [XmlElement("OpacityPercent")]
     public int LegacyOpacityPercent { get; set; }
     public int? BackgroundOpacity { get; set; }
@@ -195,8 +196,8 @@ internal sealed class ReaderWindow : Form
     private string LibraryFolder { get { return state.LibraryDirectory ?? DefaultLibraryFolder; } }
     private bool HasWorkDirectory { get { return !string.IsNullOrWhiteSpace(state.LibraryDirectory); } }
     private static readonly XmlSerializer Serializer = new XmlSerializer(typeof(ReaderState));
-    private static readonly Color PaperColor = ReaderTheme.Paper;
-    private static readonly Color InkColor = ReaderTheme.Ink;
+    private static Color PaperColor { get { return ReaderTheme.Paper; } }
+    private static Color InkColor { get { return ReaderTheme.Ink; } }
     private static readonly string AppearanceScript = Program.ReadTextResource("ReaderAppearance.js");
     private static readonly Color PaperKey = Color.FromArgb(1, 1, 1);
     private readonly ReaderState state;
@@ -241,9 +242,23 @@ internal sealed class ReaderWindow : Form
     private ReadingBodyInput readingBodyInput;
     private ReadingDrag bodyDrag;
     private Panel headerBar;
+    private Panel headerMark;
+    private Label headerName;
+    private Panel pages;
     private Panel onlineToolbar;
+    private ReaderToolbarGroup onlineNavigation;
     private Panel localToolbar;
+    private ReaderToolbarGroup localShelfGroup;
+    private ReaderToolbarGroup localReadingTools;
     private Panel localFooter;
+    private TableLayoutPanel pageBar;
+    private Label contentsHeading;
+    private Panel fontPicker;
+    private Label fontSizeLabel;
+    private Label fontAvailability;
+    private FlowLayoutPanel fontCards;
+    private readonly List<TrackBar> settingsSliders = new List<TrackBar>();
+    private readonly List<ToolStripLabel> settingsLabels = new List<ToolStripLabel>();
     private ReadingStatsHome statsHome;
     private Font localTextFont;
     private TrackBar localFontSize;
@@ -287,6 +302,7 @@ internal sealed class ReaderWindow : Form
         // 先挂起布局，等控件树全部创建完再统一按 DPI 缩放一次。
         SuspendLayout();
         state = LoadState();
+        ReaderTheme.ApplyTheme(state.DarkMode != 0);
         foreach (Book book in state.Library.Where(book => book.Folder == null))
         {
             book.Folder = LibraryFolder;
@@ -316,6 +332,7 @@ internal sealed class ReaderWindow : Form
         TopMost = state.Pinned;
 
         var pages = new Panel { Dock = DockStyle.Fill, BackColor = ReaderTheme.Paper };
+        this.pages = pages;
         home.Dock = online.Dock = local.Dock = DockStyle.Fill;
         pages.Controls.Add(home);
         pages.Controls.Add(online);
@@ -351,7 +368,7 @@ internal sealed class ReaderWindow : Form
         paper.SizeChanged += delegate { SyncBackdrop(); };
         ResizeBegin += delegate { BeginReadingResize(); };
         ResizeEnd += delegate { EndReadingResize(); };
-        ApplyAppearance();
+        ApplyTheme();
         ResumeLayout(false);
     }
 
@@ -359,19 +376,23 @@ internal sealed class ReaderWindow : Form
     {
         var header = new Panel { Dock = DockStyle.Top, Height = 58, BackColor = ReaderTheme.Header };
         var mark = new Panel { BackColor = ReaderTheme.Header, Size = new Size(35, 35) };
+        headerMark = mark;
         mark.Paint += delegate(object sender, PaintEventArgs args)
         {
             args.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            using (var shape = ReaderTheme.Rounded(new Rectangle(0, 0, mark.Width - 1, mark.Height - 1), 9))
+            int inset = ReaderDpi.S(mark, 7);
+            using (var shape = ReaderTheme.Rounded(new Rectangle(0, 0, mark.Width - 1, mark.Height - 1), ReaderDpi.S(mark, 9)))
             using (var brush = new SolidBrush(ReaderTheme.Accent))
                 args.Graphics.FillPath(brush, shape);
-            ReaderTheme.DrawGlyph(args.Graphics, ReaderGlyph.Book, new Rectangle(7, 7, mark.Width - 14, mark.Height - 14), Color.White);
+            ReaderTheme.DrawGlyph(args.Graphics, ReaderGlyph.Book,
+                new Rectangle(inset, inset, mark.Width - inset * 2, mark.Height - inset * 2), Color.White);
         };
         var name = new Label
         {
             Text = "阅读桌面", ForeColor = ReaderTheme.HeaderText, Font = ReaderTheme.Display,
             TextAlign = ContentAlignment.MiddleLeft
         };
+        headerName = name;
         ConfigureButton(homeMode, "首页", ReaderGlyph.Home, ReaderButtonStyle.Header, ReaderTheme.Header);
         ConfigureButton(onlineMode, "微信读书", ReaderGlyph.Book, ReaderButtonStyle.Header, ReaderTheme.Header);
         ConfigureButton(localMode, "本地小说", ReaderGlyph.Shelf, ReaderButtonStyle.Header, ReaderTheme.Header);
@@ -401,7 +422,7 @@ internal sealed class ReaderWindow : Form
         hints.SetToolTip(options, "窗口设置");
         options.Click += delegate
         {
-            windowOptions.Show(options, new Point(options.Width, options.Height + 5), ToolStripDropDownDirection.BelowLeft);
+            windowOptions.Show(options, new Point(options.Width, options.Height + ReaderDpi.S(options, 5)), ToolStripDropDownDirection.BelowLeft);
         };
         ConfigureButton(focusButton, "纯正文模式", ReaderGlyph.Eye, ReaderButtonStyle.Header, ReaderTheme.Header);
         focusButton.GlyphOnly = true;
@@ -411,33 +432,34 @@ internal sealed class ReaderWindow : Form
         header.Layout += delegate
         {
             int width = header.ClientSize.Width;
-            bool compact = width < 560;
-            int y = (header.Height - 34) / 2;
-            int trailing = compact ? 8 : 15;
-            int optionWidth = compact ? 33 : 98;
-            int pinWidth = compact ? 33 : 80;
+            bool compact = width < ReaderDpi.S(header, 560);
+            int buttonHeight = ReaderDpi.S(header, 34);
+            int y = (header.Height - buttonHeight) / 2;
+            int trailing = ReaderDpi.S(header, compact ? 8 : 15);
             options.GlyphOnly = pin.GlyphOnly = compact;
-            options.SetBounds(width - trailing - optionWidth, y, optionWidth, 34);
-            pin.SetBounds(options.Left - pinWidth - 5, y, pinWidth, 34);
-            focusButton.SetBounds(pin.Left - 38, y, 33, 34);
-            mark.Location = new Point(compact ? 9 : 15, y);
+            int optionWidth = compact ? ReaderDpi.S(header, 33) : Math.Max(ReaderDpi.S(header, 98), options.GetPreferredSize(Size.Empty).Width);
+            int pinWidth = compact ? ReaderDpi.S(header, 33) : Math.Max(ReaderDpi.S(header, 80), pin.GetPreferredSize(Size.Empty).Width);
+            options.SetBounds(width - trailing - optionWidth, y, optionWidth, buttonHeight);
+            pin.SetBounds(options.Left - pinWidth - ReaderDpi.S(header, 5), y, pinWidth, buttonHeight);
+            focusButton.SetBounds(pin.Left - ReaderDpi.S(header, 38), y, ReaderDpi.S(header, 33), buttonHeight);
+            mark.Location = new Point(ReaderDpi.S(header, compact ? 9 : 15), y);
             name.Visible = !compact;
-            name.SetBounds(59, y, 92, 34);
-            int navigationStart = compact ? mark.Right + 6 : name.Right + 14;
-            int room = Math.Max(0, focusButton.Left - navigationStart - 5);
+            name.SetBounds(ReaderDpi.S(header, 59), y, ReaderDpi.S(header, 92), buttonHeight);
+            int navigationStart = compact ? mark.Right + ReaderDpi.S(header, 6) : name.Right + ReaderDpi.S(header, 14);
+            int room = Math.Max(0, focusButton.Left - navigationStart - ReaderDpi.S(header, 5));
             homeMode.GlyphOnly = onlineMode.GlyphOnly = localMode.GlyphOnly = false;
-            int navigationWidth = Math.Min(110, Math.Max(1, (room - 6) / 3));
+            int navigationWidth = Math.Min(ReaderDpi.S(header, 110), Math.Max(1, (room - ReaderDpi.S(header, 6)) / 3));
             int needed = Math.Max(homeMode.GetPreferredSize(Size.Empty).Width,
                 Math.Max(onlineMode.GetPreferredSize(Size.Empty).Width,
                     localMode.GetPreferredSize(Size.Empty).Width));
             if (navigationWidth < needed)
             {
                 homeMode.GlyphOnly = onlineMode.GlyphOnly = localMode.GlyphOnly = true;
-                navigationWidth = Math.Min(36, Math.Max(1, (room - 6) / 3));
+                navigationWidth = Math.Min(ReaderDpi.S(header, 36), Math.Max(1, (room - ReaderDpi.S(header, 6)) / 3));
             }
-            homeMode.SetBounds(navigationStart, y, Math.Max(1, navigationWidth), 34);
-            onlineMode.SetBounds(homeMode.Right + 3, y, Math.Max(1, navigationWidth), 34);
-            localMode.SetBounds(onlineMode.Right + 3, y, Math.Max(1, navigationWidth), 34);
+            homeMode.SetBounds(navigationStart, y, Math.Max(1, navigationWidth), buttonHeight);
+            onlineMode.SetBounds(homeMode.Right + ReaderDpi.S(header, 3), y, Math.Max(1, navigationWidth), buttonHeight);
+            localMode.SetBounds(onlineMode.Right + ReaderDpi.S(header, 3), y, Math.Max(1, navigationWidth), buttonHeight);
         };
         return header;
     }
@@ -574,7 +596,7 @@ internal sealed class ReaderWindow : Form
                 readingBodyInput.Cursor = Cursors.Default;
             };
         }
-        readingBodyInput.AlignToBody(body, WindowState == FormWindowState.Normal ? ReadingSizeGrip.GripSize : 0);
+        readingBodyInput.AlignToBody(body, WindowState == FormWindowState.Normal ? ReaderDpi.S(this, ReadingSizeGrip.GripSize) : 0);
     }
 
     private void SetReadingOnly(bool enabled)
@@ -697,6 +719,17 @@ internal sealed class ReaderWindow : Form
             SaveQuietly();
         };
         windowOptions.Items.Add(autoHide);
+        var darkMode = new ToolStripMenuItem("深色模式")
+        {
+            CheckOnClick = true, Checked = ReaderTheme.IsDark, Padding = new Padding(0, 5, 0, 5)
+        };
+        darkMode.CheckedChanged += delegate
+        {
+            state.DarkMode = darkMode.Checked ? 1 : 0;
+            ApplyTheme();
+            SaveQuietly();
+        };
+        windowOptions.Items.Add(darkMode);
         var apiKey = new ToolStripMenuItem("微信读书 API Key…") { Padding = new Padding(0, 5, 0, 5) };
         apiKey.Click += delegate { PromptForApiKey(); };
         windowOptions.Items.Add(apiKey);
@@ -753,17 +786,20 @@ internal sealed class ReaderWindow : Form
 
     private TrackBar AddSettingsSlider(string name, int minimum, int initialValue, Action<int> changed)
     {
-        var label = new ToolStripLabel { Margin = new Padding(7, 5, 0, 0) };
+        var label = new ToolStripLabel { Margin = ReaderDpi.P(windowOptions, 7, 5, 0, 0) };
         var slider = new TrackBar
         {
             Minimum = minimum, Maximum = 100, SmallChange = 1, LargeChange = 10, TickStyle = TickStyle.None,
             Value = Math.Max(minimum, Math.Min(100, initialValue)),
-            AccessibleName = name, AutoSize = false, Width = 215, Height = 36,
+            AccessibleName = name, AutoSize = false,
+            Width = ReaderDpi.S(windowOptions, 215), Height = ReaderDpi.S(windowOptions, 36),
             BackColor = ReaderTheme.Paper
         };
-        label.ForeColor = ReaderTheme.Accent;
+        label.ForeColor = ReaderTheme.AccentText;
         label.Font = ReaderTheme.Strong;
         label.Text = name + "  " + slider.Value + "%";
+        settingsLabels.Add(label);
+        settingsSliders.Add(slider);
         slider.ValueChanged += delegate
         {
             label.Text = name + "  " + slider.Value + "%";
@@ -772,7 +808,7 @@ internal sealed class ReaderWindow : Form
             saveTimer.Start();
         };
         windowOptions.Items.Add(label);
-        windowOptions.Items.Add(new ToolStripControlHost(slider) { AutoSize = false, Size = slider.Size, Margin = new Padding(3, 0, 3, 3) });
+        windowOptions.Items.Add(new ToolStripControlHost(slider) { AutoSize = false, Size = slider.Size, Margin = ReaderDpi.P(windowOptions, 3, 0, 3, 3) });
         return slider;
     }
 
@@ -812,12 +848,134 @@ internal sealed class ReaderWindow : Form
         text.ForeColor = CurrentInk;
         if (browser != null)
         {
-            onlineContent.BackColor = clearWeRead ? PaperKey : Color.Empty;
-            Color webBackground = clearWeRead ? Color.Transparent : Color.White;
+            onlineContent.BackColor = clearWeRead ? PaperKey : ReaderTheme.Paper;
+            Color webBackground = clearWeRead ? Color.Transparent : ReaderTheme.WebBackground;
             if (browser.DefaultBackgroundColor != webBackground)
                 browser.DefaultBackgroundColor = webBackground;
         }
         SyncBackdrop();
+    }
+
+    private void ApplyTheme()
+    {
+        ReaderTheme.ApplyTheme(state.DarkMode != 0);
+        BackColor = ReaderTheme.Surface;
+        ApplyTitleBarTheme();
+        if (pages != null) pages.BackColor = ReaderTheme.Paper;
+        home.BackColor = ReaderTheme.Paper;
+        online.BackColor = ReaderTheme.Paper;
+        local.BackColor = ReaderTheme.Paper;
+        if (headerBar != null)
+        {
+            headerBar.BackColor = ReaderTheme.Header;
+            foreach (Control control in headerBar.Controls)
+            {
+                control.BackColor = ReaderTheme.Header;
+                var label = control as Label;
+                if (label != null) label.ForeColor = ReaderTheme.HeaderText;
+            }
+        }
+        if (headerName != null) headerName.ForeColor = ReaderTheme.HeaderText;
+        if (headerMark != null) headerMark.Invalidate();
+        if (onlineToolbar != null) onlineToolbar.BackColor = ReaderTheme.Surface;
+        ApplyGroupTheme(onlineNavigation);
+        if (localToolbar != null) localToolbar.BackColor = ReaderTheme.Surface;
+        ApplyGroupTheme(localShelfGroup);
+        ApplyGroupTheme(localReadingTools);
+        import.BackColor = ReaderTheme.Surface;
+        if (localFooter != null)
+        {
+            localFooter.BackColor = ReaderTheme.Surface;
+            if (pageBar != null) pageBar.BackColor = ReaderTheme.Surface;
+            previous.BackColor = ReaderTheme.Surface;
+            next.BackColor = ReaderTheme.Surface;
+            chapterStatus.ForeColor = ReaderTheme.Muted;
+            pageProgress.BackColor = ReaderTheme.Rule;
+        }
+        contentsPanel.BackColor = ReaderTheme.Side;
+        contentsTree.BackColor = ReaderTheme.Side;
+        contentsTree.ForeColor = ReaderTheme.Ink;
+        if (contentsHeading != null) contentsHeading.ForeColor = ReaderTheme.AccentText;
+        foreach (Control control in contentsPanel.Controls)
+            if (control is ReaderButton) control.BackColor = ReaderTheme.Side;
+        onlineStatusArea.BackColor = ReaderTheme.Paper;
+        onlineStatusTitle.ForeColor = ReaderTheme.Ink;
+        onlineStatus.ForeColor = ReaderTheme.Muted;
+        emptyState.BackColor = ReaderTheme.Paper;
+        emptyImport.BackColor = ReaderTheme.Paper;
+        readingArea.BackColor = ReaderTheme.Paper;
+        emptyTitle.ForeColor = ReaderTheme.Ink;
+        emptyDescription.ForeColor = ReaderTheme.Muted;
+        UpdateWorkDirectoryControls();
+        windowOptions.BackColor = ReaderTheme.Paper;
+        windowOptions.ForeColor = ReaderTheme.Ink;
+        foreach (ToolStripItem item in windowOptions.Items)
+        {
+            item.ForeColor = ReaderTheme.Ink;
+            var host = item as ToolStripControlHost;
+            if (host != null && host.Control != null) host.Control.BackColor = ReaderTheme.Paper;
+        }
+        foreach (ToolStripLabel label in settingsLabels) label.ForeColor = ReaderTheme.AccentText;
+        foreach (TrackBar slider in settingsSliders) slider.BackColor = ReaderTheme.Paper;
+        fontMenu.BackColor = ReaderTheme.Paper;
+        fontMenu.ForeColor = ReaderTheme.Ink;
+        foreach (ToolStripItem item in fontMenu.Items) item.ForeColor = ReaderTheme.Ink;
+        if (fontPicker != null)
+        {
+            fontPicker.BackColor = ReaderTheme.Paper;
+            if (fontCards != null)
+            {
+                fontCards.BackColor = ReaderTheme.Paper;
+                foreach (Control control in fontCards.Controls) control.BackColor = ReaderTheme.Paper;
+            }
+            if (localFontSize != null) localFontSize.BackColor = ReaderTheme.Paper;
+            if (fontSizeLabel != null) fontSizeLabel.ForeColor = ReaderTheme.Ink;
+            if (fontAvailability != null) fontAvailability.ForeColor = ReaderTheme.Muted;
+            foreach (Control control in fontPicker.Controls)
+                if (control is ReaderButton) control.BackColor = ReaderTheme.Paper;
+        }
+        shelf.ApplyTheme();
+        if (readingEye != null && !readingEye.IsDisposed) readingEye.ApplyTheme();
+        if (readingBodyInput != null && !readingBodyInput.IsDisposed) readingBodyInput.ApplyTheme();
+        if (readingGrips != null)
+            foreach (var grip in readingGrips)
+                if (!grip.IsDisposed) grip.ApplyTheme();
+        if (backdrop != null && !backdrop.IsDisposed) backdrop.BackColor = ReaderTheme.Paper;
+        if (statsHome != null) statsHome.ApplyTheme();
+        ApplyAppearance();
+        ApplyInk();
+        UpdatePageControls();
+        Invalidate(true);
+    }
+
+    private static void ApplyGroupTheme(ReaderToolbarGroup group)
+    {
+        if (group == null) return;
+        group.BackColor = ReaderTheme.Side;
+        foreach (Control control in group.Controls) control.BackColor = ReaderTheme.Side;
+    }
+
+    private void ApplyTitleBarTheme()
+    {
+        if (!IsHandleCreated) return;
+        bool darkMode = ReaderTheme.IsDark;
+        int value = darkMode ? 1 : 0;
+        int result = DwmSetWindowAttribute(Handle, 20, ref value, sizeof(int));
+        if (result != 0) DwmSetWindowAttribute(Handle, 19, ref value, sizeof(int));
+        if (darkMode)
+        {
+            // 清除浅色模式设置过的标题栏颜色，让沉浸式深色主题生效。
+            int defaultColor = unchecked((int)0xFFFFFFFF);
+            DwmSetWindowAttribute(Handle, 35, ref defaultColor, sizeof(int));
+            DwmSetWindowAttribute(Handle, 36, ref defaultColor, sizeof(int));
+        }
+        else if (!SystemInformation.HighContrast)
+        {
+            int caption = ColorTranslator.ToWin32(ReaderTheme.Caption);
+            int foreground = ColorTranslator.ToWin32(ReaderTheme.HeaderText);
+            DwmSetWindowAttribute(Handle, 35, ref caption, sizeof(int));
+            DwmSetWindowAttribute(Handle, 36, ref foreground, sizeof(int));
+        }
     }
 
     private void SyncBackdrop()
@@ -838,6 +996,7 @@ internal sealed class ReaderWindow : Form
             backdrop.MouseUp += BackdropMouseUp;
             backdrop.MouseMove += BackdropMouseMove;
         }
+        if (backdrop.BackColor != PaperColor) backdrop.BackColor = PaperColor;
         backdrop.Place(Handle, bounds, state.OpacityPercent, TopMost);
     }
 
@@ -958,7 +1117,10 @@ internal sealed class ReaderWindow : Form
         if (!IsWeReadReader()) return;
         Color ink = CurrentInk;
         string shadow = ink.GetBrightness() < 0.54f ? "#fff" : "#191919";
-        bool customInk = HasTranslucentBackground || state.InkArgb != 0 || state.InkDepth != 100;
+        // 深色模式不会把微信读书网页改成深色，白底上注入浅色正文会不可读；
+        // 只有透明模式（背景透出深色纸面）或浅色模式才覆盖网页正文颜色。
+        bool customInk = HasTranslucentBackground ||
+            (!ReaderTheme.IsDark && (state.InkArgb != 0 || state.InkDepth != 100));
         string settings = string.Format(CultureInfo.InvariantCulture,
             "{{ translucent: {0}, ink: {1}, shadow: '{2}', rgb: [{3:F6}, {4:F6}, {5:F6}], readingOnly: {6} }}",
             HasTranslucentBackground ? "true" : "false", customInk ? "'" + ToCssColor(ink) + "'" : "null",
@@ -1059,6 +1221,7 @@ internal sealed class ReaderWindow : Form
         var frame = new ReaderBar { Dock = DockStyle.Top, Height = 50, BackColor = ReaderTheme.Surface };
         onlineToolbar = frame;
         var navigation = new ReaderToolbarGroup();
+        onlineNavigation = navigation;
         var back = AddToolbarButton(navigation, "后退", ReaderGlyph.Back, delegate { if (browser != null && browser.CanGoBack) browser.GoBack(); });
         onlineContent.Tag = back;
         back.Enabled = false;
@@ -1071,15 +1234,15 @@ internal sealed class ReaderWindow : Form
         frame.Controls.Add(navigation);
         frame.Layout += delegate
         {
-            int height = frame.ClientSize.Height - 12;
-            int x = 4;
+            int height = frame.ClientSize.Height - ReaderDpi.S(frame, 12);
+            int x = ReaderDpi.S(frame, 4);
             foreach (ReaderButton button in navigation.Controls)
             {
                 int width = button.GetPreferredSize(Size.Empty).Width;
-                button.SetBounds(x, 3, width, height - 6);
-                x += width + 2;
+                button.SetBounds(x, ReaderDpi.S(frame, 3), width, height - ReaderDpi.S(frame, 6));
+                x += width + ReaderDpi.S(frame, 2);
             }
-            navigation.SetBounds(12, 6, x + 2, height);
+            navigation.SetBounds(ReaderDpi.S(frame, 12), ReaderDpi.S(frame, 6), x + ReaderDpi.S(frame, 2), height);
         };
         onlineContent.Dock = DockStyle.Fill;
         onlineStatusArea.Dock = DockStyle.Fill;
@@ -1098,10 +1261,12 @@ internal sealed class ReaderWindow : Form
         illustration.Paint += delegate(object sender, PaintEventArgs args)
         {
             args.Graphics.SmoothingMode = System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
-            using (var shape = ReaderTheme.Rounded(new Rectangle(0, 0, 59, 59), 17))
+            int inset = ReaderDpi.S(illustration, 15);
+            using (var shape = ReaderTheme.Rounded(new Rectangle(0, 0, illustration.Width - 1, illustration.Height - 1), ReaderDpi.S(illustration, 17)))
             using (var brush = new SolidBrush(ReaderTheme.AccentSoft))
                 args.Graphics.FillPath(brush, shape);
-            ReaderTheme.DrawGlyph(args.Graphics, ReaderGlyph.Book, new Rectangle(15, 15, 30, 30), ReaderTheme.Accent);
+            ReaderTheme.DrawGlyph(args.Graphics, ReaderGlyph.Book,
+                new Rectangle(inset, inset, illustration.Width - inset * 2, illustration.Height - inset * 2), ReaderTheme.AccentText);
         };
         title.Font = ReaderTheme.Title;
         title.ForeColor = ReaderTheme.Ink;
@@ -1112,19 +1277,19 @@ internal sealed class ReaderWindow : Form
         if (action != null) panel.Controls.Add(action);
         panel.Layout += delegate
         {
-            int width = Math.Max(0, Math.Min(390, panel.ClientSize.Width - 24));
+            int width = Math.Max(0, Math.Min(ReaderDpi.S(panel, 390), panel.ClientSize.Width - ReaderDpi.S(panel, 24)));
             int center = panel.ClientSize.Width / 2;
-            bool compact = panel.ClientSize.Height < 215;
-            int y = Math.Max(8, (panel.ClientSize.Height - (compact ? 110 : 192)) / 2);
+            bool compact = panel.ClientSize.Height < ReaderDpi.S(panel, 215);
+            int y = Math.Max(ReaderDpi.S(panel, 8), (panel.ClientSize.Height - ReaderDpi.S(panel, compact ? 110 : 192)) / 2);
             illustration.Visible = !compact;
-            illustration.Location = new Point(center - 30, y);
-            if (!compact) y += 69;
-            title.SetBounds(center - width / 2, y, width, 38);
-            detail.SetBounds(center - width / 2, y + 42, width, 38);
+            illustration.Location = new Point(center - illustration.Width / 2, y);
+            if (!compact) y += ReaderDpi.S(panel, 69);
+            title.SetBounds(center - width / 2, y, width, ReaderDpi.S(panel, 38));
+            detail.SetBounds(center - width / 2, y + ReaderDpi.S(panel, 42), width, ReaderDpi.S(panel, 38));
             if (action != null)
             {
-                int actionWidth = Math.Min(width, Math.Max(114, action.GetPreferredSize(Size.Empty).Width));
-                action.SetBounds(center - actionWidth / 2, y + 85, actionWidth, 34);
+                int actionWidth = Math.Min(width, Math.Max(ReaderDpi.S(panel, 114), action.GetPreferredSize(Size.Empty).Width));
+                action.SetBounds(center - actionWidth / 2, y + ReaderDpi.S(panel, 85), actionWidth, ReaderDpi.S(panel, 34));
             }
         };
     }
@@ -1155,6 +1320,7 @@ internal sealed class ReaderWindow : Form
             onlineContent.Controls.Add(view);
             await view.EnsureCoreWebView2Async(environment);
             if (IsDisposed) return;
+            view.DefaultBackgroundColor = HasTranslucentBackground ? Color.Transparent : ReaderTheme.WebBackground;
             view.CoreWebView2.Settings.IsWebMessageEnabled = false;
             view.CoreWebView2.Settings.AreHostObjectsAllowed = false;
             view.CoreWebView2.NavigationStarting += delegate(object sender, CoreWebView2NavigationStartingEventArgs args)
@@ -1226,7 +1392,9 @@ internal sealed class ReaderWindow : Form
         var libraryBar = new ReaderBar { Dock = DockStyle.Top, Height = 50, BackColor = ReaderTheme.Surface };
         localToolbar = libraryBar;
         var shelfGroup = new ReaderToolbarGroup();
+        localShelfGroup = shelfGroup;
         var readingTools = new ReaderToolbarGroup();
+        localReadingTools = readingTools;
         ConfigureButton(import, "导入小说", ReaderGlyph.Plus, ReaderButtonStyle.Accent, libraryBar.BackColor);
         import.Click += ImportBook;
         hints.SetToolTip(import, "导入 EPUB 或 TXT 小说");
@@ -1241,7 +1409,7 @@ internal sealed class ReaderWindow : Form
         hints.SetToolTip(fontButton, "本地正文的字体样式");
         fontButton.Click += delegate
         {
-            fontMenu.Show(fontButton, new Point(fontButton.Width, fontButton.Height + 4), ToolStripDropDownDirection.BelowLeft);
+            fontMenu.Show(fontButton, new Point(fontButton.Width, fontButton.Height + ReaderDpi.S(fontButton, 4)), ToolStripDropDownDirection.BelowLeft);
         };
         BuildFontMenu();
         readingTools.Controls.AddRange(new Control[] { contentsButton, fontButton });
@@ -1249,12 +1417,12 @@ internal sealed class ReaderWindow : Form
         libraryBar.Layout += delegate
         {
             int width = libraryBar.ClientSize.Width;
-            int height = libraryBar.ClientSize.Height - 12;
-            const int margin = 12;
-            const int gap = 8;
-            const int shelfInset = 8;
-            const int toolsInset = 10;
-            const int minimumBookField = 133;
+            int height = libraryBar.ClientSize.Height - ReaderDpi.S(libraryBar, 12);
+            int margin = ReaderDpi.S(libraryBar, 12);
+            int gap = ReaderDpi.S(libraryBar, 8);
+            int shelfInset = ReaderDpi.S(libraryBar, 8);
+            int toolsInset = ReaderDpi.S(libraryBar, 10);
+            int minimumBookField = ReaderDpi.S(libraryBar, 133);
             int actionSpace = width - 2 * (margin + gap) - shelfInset - toolsInset - minimumBookField;
             contentsButton.GlyphOnly = fontButton.GlyphOnly = import.GlyphOnly = false;
             if (contentsButton.GetPreferredSize(Size.Empty).Width + fontButton.GetPreferredSize(Size.Empty).Width +
@@ -1265,14 +1433,14 @@ internal sealed class ReaderWindow : Form
             if (directoryWidth + fontWidth + import.GetPreferredSize(Size.Empty).Width > actionSpace)
                 import.GlyphOnly = true;
             int importWidth = import.GetPreferredSize(Size.Empty).Width;
-            import.SetBounds(width - margin - importWidth, 6, importWidth, height);
+            import.SetBounds(width - margin - importWidth, ReaderDpi.S(libraryBar, 6), importWidth, height);
             int toolsWidth = directoryWidth + fontWidth + toolsInset;
-            readingTools.SetBounds(import.Left - gap - toolsWidth, 6, toolsWidth, height);
-            contentsButton.SetBounds(4, 3, directoryWidth, height - 6);
-            fontButton.SetBounds(contentsButton.Right + 2, 3, fontWidth, height - 6);
-            int shelfWidth = Math.Max(1, Math.Min(340, readingTools.Left - margin - gap));
-            shelfGroup.SetBounds(margin, 6, shelfWidth, height);
-            shelf.SetBounds(4, 3, Math.Max(1, shelfWidth - shelfInset), height - 6);
+            readingTools.SetBounds(import.Left - gap - toolsWidth, ReaderDpi.S(libraryBar, 6), toolsWidth, height);
+            contentsButton.SetBounds(ReaderDpi.S(libraryBar, 4), ReaderDpi.S(libraryBar, 3), directoryWidth, height - ReaderDpi.S(libraryBar, 6));
+            fontButton.SetBounds(contentsButton.Right + ReaderDpi.S(libraryBar, 2), ReaderDpi.S(libraryBar, 3), fontWidth, height - ReaderDpi.S(libraryBar, 6));
+            int shelfWidth = Math.Max(1, Math.Min(ReaderDpi.S(libraryBar, 340), readingTools.Left - margin - gap));
+            shelfGroup.SetBounds(margin, ReaderDpi.S(libraryBar, 6), shelfWidth, height);
+            shelf.SetBounds(ReaderDpi.S(libraryBar, 4), ReaderDpi.S(libraryBar, 3), Math.Max(1, shelfWidth - shelfInset), height - ReaderDpi.S(libraryBar, 6));
         };
         shelf.SelectedBookChanged += delegate { if (!changingBook) OpenSelectedBook(); };
         shelf.ManageRequested += ManageLibrary;
@@ -1289,6 +1457,7 @@ internal sealed class ReaderWindow : Form
         pageBar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 85));
         pageBar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
         pageBar.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 85));
+        this.pageBar = pageBar;
         ConfigureButton(previous, "上一页", ReaderGlyph.Previous, ReaderButtonStyle.Outline, pageBar.BackColor);
         ConfigureButton(next, "下一页", ReaderGlyph.Next, ReaderButtonStyle.Outline, pageBar.BackColor);
         previous.Dock = next.Dock = DockStyle.Fill;
@@ -1354,8 +1523,9 @@ internal sealed class ReaderWindow : Form
         var contentsHeading = new Label
         {
             Text = "目录", Dock = DockStyle.Top, Height = 38, Font = ReaderTheme.Display,
-            ForeColor = ReaderTheme.Accent, TextAlign = ContentAlignment.MiddleLeft
+            ForeColor = ReaderTheme.AccentText, TextAlign = ContentAlignment.MiddleLeft
         };
+        this.contentsHeading = contentsHeading;
         var closeContents = new ReaderButton { Dock = DockStyle.Bottom, Height = 34 };
         ConfigureButton(closeContents, "关闭目录", ReaderGlyph.Back, ReaderButtonStyle.Outline, contentsPanel.BackColor);
         closeContents.Click += delegate { SetContentsOpen(false); };
@@ -1368,28 +1538,36 @@ internal sealed class ReaderWindow : Form
         contentsTree.DrawMode = TreeViewDrawMode.OwnerDrawText;
         contentsTree.ItemHeight = 31;
         contentsTree.Indent = 16;
+        contentsTree.HandleCreated += delegate
+        {
+            contentsTree.ItemHeight = ReaderDpi.S(contentsTree, 31);
+            contentsTree.Indent = ReaderDpi.S(contentsTree, 16);
+        };
         contentsTree.AccessibleName = "章节目录";
         contentsTree.DrawNode += delegate(object sender, DrawTreeNodeEventArgs args)
         {
             bool selected = (args.State & TreeNodeStates.Selected) != 0;
             var row = new Rectangle(args.Bounds.X, args.Bounds.Y,
-                Math.Max(1, contentsTree.ClientSize.Width - args.Bounds.X - 5), args.Bounds.Height);
+                Math.Max(1, contentsTree.ClientSize.Width - args.Bounds.X - ReaderDpi.S(contentsTree, 5)), args.Bounds.Height);
             using (var background = new SolidBrush(contentsPanel.BackColor))
                 args.Graphics.FillRectangle(background, row);
-            var area = new Rectangle(args.Bounds.X, args.Bounds.Y + 2,
-                Math.Max(1, contentsTree.ClientSize.Width - args.Bounds.X - 6), args.Bounds.Height - 4);
+            var area = new Rectangle(args.Bounds.X, args.Bounds.Y + ReaderDpi.S(contentsTree, 2),
+                Math.Max(1, contentsTree.ClientSize.Width - args.Bounds.X - ReaderDpi.S(contentsTree, 6)), args.Bounds.Height - ReaderDpi.S(contentsTree, 4));
             if (selected)
             {
-                using (var path = ReaderTheme.Rounded(area, 6))
+                using (var path = ReaderTheme.Rounded(area, ReaderDpi.S(contentsTree, 6)))
                 using (var fill = new SolidBrush(ReaderTheme.AccentLight))
                     args.Graphics.FillPath(fill, path);
             }
-            var caption = new Rectangle(area.X + 4, area.Y, Math.Max(1, area.Width - 8), area.Height);
+            var caption = new Rectangle(area.X + ReaderDpi.S(contentsTree, 4), area.Y,
+                Math.Max(1, area.Width - ReaderDpi.S(contentsTree, 8)), area.Height);
             TextRenderer.DrawText(args.Graphics, args.Node.Text, selected ? ReaderTheme.Strong : ReaderTheme.Interface,
-                caption, selected ? ReaderTheme.Accent : ReaderTheme.Ink,
+                caption, selected ? ReaderTheme.AccentText : ReaderTheme.Ink,
                 TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.EndEllipsis | TextFormatFlags.NoPrefix);
             if ((args.State & TreeNodeStates.Focused) != 0 && contentsTree.Focused)
-                ControlPaint.DrawFocusRectangle(args.Graphics, Rectangle.Inflate(area, -2, -2), ReaderTheme.Accent, ReaderTheme.AccentLight);
+                ControlPaint.DrawFocusRectangle(args.Graphics,
+                    Rectangle.Inflate(area, -ReaderDpi.S(contentsTree, 2), -ReaderDpi.S(contentsTree, 2)),
+                    ReaderTheme.AccentText, ReaderTheme.AccentLight);
         };
         contentsTree.NodeMouseClick += delegate(object sender, TreeNodeMouseClickEventArgs args)
         {
@@ -1438,16 +1616,18 @@ internal sealed class ReaderWindow : Form
 
     private void BuildFontMenu()
     {
-        var picker = new Panel { Size = new Size(350, 427), BackColor = ReaderTheme.Paper };
+        var picker = new Panel { Size = ReaderDpi.Sz(fontMenu, 350, 427), BackColor = ReaderTheme.Paper };
+        fontPicker = picker;
         var sizeLabel = new Label
         {
             Text = "字号  " + LocalFontSize, Font = ReaderTheme.Strong, ForeColor = ReaderTheme.Ink,
-            Bounds = new Rectangle(13, 10, 310, 23)
+            Bounds = ReaderDpi.R(picker, 13, 10, 310, 23)
         };
+        fontSizeLabel = sizeLabel;
         localFontSize = new TrackBar
         {
             Minimum = 10, Maximum = 28, Value = LocalFontSize, SmallChange = 1, LargeChange = 3,
-            TickStyle = TickStyle.None, AutoSize = false, Bounds = new Rectangle(13, 33, 323, 31),
+            TickStyle = TickStyle.None, AutoSize = false, Bounds = ReaderDpi.R(picker, 13, 33, 323, 31),
             BackColor = picker.BackColor, AccessibleName = "本地正文的字号"
         };
         fontResizeTimer.Interval = 120;
@@ -1460,20 +1640,22 @@ internal sealed class ReaderWindow : Form
         };
         fontMenu.Closed += delegate { CommitLocalFontSize(); };
 
-        var available = new ReaderButton { Bounds = new Rectangle(13, 72, 78, 31) };
-        var all = new ReaderButton { Bounds = new Rectangle(95, 72, 77, 31) };
+        var available = new ReaderButton { Bounds = ReaderDpi.R(picker, 13, 72, 78, 31) };
+        var all = new ReaderButton { Bounds = ReaderDpi.R(picker, 95, 72, 77, 31) };
         ConfigureButton(available, "可用字体", ReaderGlyph.None, ReaderButtonStyle.HeaderSelected, picker.BackColor);
         ConfigureButton(all, "全部字体", ReaderGlyph.None, ReaderButtonStyle.Plain, picker.BackColor);
         var cards = new FlowLayoutPanel
         {
-            Bounds = new Rectangle(12, 112, 326, 280), BackColor = picker.BackColor,
+            Bounds = ReaderDpi.R(picker, 12, 112, 326, 280), BackColor = picker.BackColor,
             AutoScroll = true, WrapContents = true, AccessibleName = "字体预览"
         };
+        fontCards = cards;
         var availability = new Label
         {
             Text = "灰色选项需先在 Windows 安装对应字体",
-            Bounds = new Rectangle(13, 398, 323, 20), ForeColor = ReaderTheme.Muted
+            Bounds = ReaderDpi.R(picker, 13, 398, 323, 20), ForeColor = ReaderTheme.Muted
         };
+        fontAvailability = availability;
         bool showAll = false;
         Action refresh = delegate
         {
@@ -1492,7 +1674,10 @@ internal sealed class ReaderWindow : Form
             foreach (var face in ReaderFont.Choices)
             {
                 if (!showAll && !face.Selectable) continue;
-                var card = new ReaderButton { Size = new Size(98, 45), Margin = new Padding(0, 0, 5, 6), Font = face.Create(10.5f) };
+                var card = new ReaderButton
+                {
+                    Size = ReaderDpi.Sz(cards, 98, 45), Margin = ReaderDpi.P(cards, 0, 0, 5, 6), Font = face.Create(10.5f)
+                };
                 ConfigureButton(card, face.Name, ReaderGlyph.None, face == chosen ? ReaderButtonStyle.HeaderSelected : ReaderButtonStyle.Outline, picker.BackColor);
                 card.Enabled = face.Selectable;
                 if (!card.Enabled) card.AccessibleDescription = "未安装";
@@ -1505,7 +1690,7 @@ internal sealed class ReaderWindow : Form
         all.Click += delegate { if (!showAll) { showAll = true; refresh(); } };
         picker.Controls.AddRange(new Control[] { sizeLabel, localFontSize, available, all, cards, availability });
         fontMenu.Items.Add(new ToolStripControlHost(picker) { AutoSize = false, Size = picker.Size, Margin = Padding.Empty });
-        var licenses = new ToolStripMenuItem("内置字体许可") { Padding = new Padding(11, 5, 11, 5) };
+        var licenses = new ToolStripMenuItem("内置字体许可") { Padding = ReaderDpi.P(fontMenu, 11, 5, 11, 5) };
         licenses.Click += delegate { ShowFontLicenses(); };
         fontMenu.Items.Add(licenses);
         fontMenu.Opening += delegate { refresh(); };
@@ -1548,10 +1733,14 @@ internal sealed class ReaderWindow : Form
         Array.Sort(names, StringComparer.Ordinal);
         using (var dialog = new Form
         {
-            Text = "内置字体许可", StartPosition = FormStartPosition.CenterParent, Size = new Size(660, 540),
-            MinimizeBox = false, MaximizeBox = false, ShowInTaskbar = false
+            Text = "内置字体许可", StartPosition = FormStartPosition.CenterParent, Size = ReaderDpi.Sz(this, 660, 540),
+            MinimizeBox = false, MaximizeBox = false, ShowInTaskbar = false, BackColor = ReaderTheme.Surface
         })
-        using (var notices = new TextBox { Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical })
+        using (var notices = new TextBox
+        {
+            Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
+            BackColor = ReaderTheme.Input, ForeColor = ReaderTheme.Ink
+        })
         {
             var output = new System.Text.StringBuilder();
             foreach (string name in names)
@@ -1567,21 +1756,21 @@ internal sealed class ReaderWindow : Form
     {
         if (readingOnly)
         {
-            paper.Padding = new Padding(9, 8, 9, 8);
+            paper.Padding = ReaderDpi.P(paper, 9, 8, 9, 8);
             return;
         }
-        int gutter = Math.Max(13, Math.Min(31, paper.Width / 23));
-        int left = Math.Max(gutter, (paper.Width - 730) / 2);
-        int vertical = paper.Height > 410 ? 26 : 14;
-        var padding = new Padding(left, vertical, Math.Max(7, left - 8), vertical - 4);
+        int gutter = Math.Max(ReaderDpi.S(paper, 13), Math.Min(ReaderDpi.S(paper, 31), paper.Width / 23));
+        int left = Math.Max(gutter, (paper.Width - ReaderDpi.S(paper, 730)) / 2);
+        int vertical = ReaderDpi.S(paper, paper.Height > ReaderDpi.S(paper, 410) ? 26 : 14);
+        var padding = new Padding(left, vertical, Math.Max(ReaderDpi.S(paper, 7), left - ReaderDpi.S(paper, 8)), vertical - ReaderDpi.S(paper, 4));
         if (paper.Padding != padding) paper.Padding = padding;
     }
 
     private void LayoutContents()
     {
-        bool sidebar = readingArea.ClientSize.Width >= 680;
+        bool sidebar = readingArea.ClientSize.Width >= ReaderDpi.S(readingArea, 680);
         contentsPanel.Dock = sidebar ? DockStyle.Left : DockStyle.Fill;
-        if (sidebar) contentsPanel.Width = Math.Min(248, readingArea.ClientSize.Width / 3);
+        if (sidebar) contentsPanel.Width = Math.Min(ReaderDpi.S(readingArea, 248), readingArea.ClientSize.Width / 3);
         paper.Visible = !contentsOpen || sidebar;
         emptyState.Visible = activeBook == null;
         contentsPanel.Visible = contentsOpen;
@@ -2351,13 +2540,7 @@ internal sealed class ReaderWindow : Form
     protected override void OnHandleCreated(EventArgs args)
     {
         base.OnHandleCreated(args);
-        if (!SystemInformation.HighContrast)
-        {
-            int caption = ColorTranslator.ToWin32(ReaderTheme.Caption);
-            int foreground = ColorTranslator.ToWin32(ReaderTheme.HeaderText);
-            DwmSetWindowAttribute(Handle, 35, ref caption, sizeof(int));
-            DwmSetWindowAttribute(Handle, 36, ref foreground, sizeof(int));
-        }
+        ApplyTitleBarTheme();
         hotkeyRegistered = RegisterHotKey(Handle, HotkeyId, 0x4003, (uint)Keys.R);
     }
 

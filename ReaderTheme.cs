@@ -8,23 +8,162 @@ using System.Windows.Forms;
 internal enum ReaderGlyph { None, Book, Shelf, Pin, Settings, Home, Back, Refresh, Plus, Contents, Previous, Next, Type, Eye, Down, Check }
 internal enum ReaderButtonStyle { Plain, Outline, Accent, Header, HeaderSelected, Danger }
 
+internal static class ReaderDpi
+{
+    public static int Dpi(Control control)
+    {
+        int dpi = control == null ? 96 : control.DeviceDpi;
+        return dpi > 0 ? dpi : 96;
+    }
+
+    public static int S(Control control, int value)
+    {
+        return (int)Math.Round(value * Dpi(control) / 96.0);
+    }
+
+    public static Size Sz(Control control, int width, int height)
+    {
+        return new Size(S(control, width), S(control, height));
+    }
+
+    public static Rectangle R(Control control, int x, int y, int width, int height)
+    {
+        return new Rectangle(S(control, x), S(control, y), Math.Max(1, S(control, width)), Math.Max(1, S(control, height)));
+    }
+
+    public static Padding P(Control control, int all)
+    {
+        return new Padding(S(control, all));
+    }
+
+    public static Padding P(Control control, int left, int top, int right, int bottom)
+    {
+        return new Padding(S(control, left), S(control, top), S(control, right), S(control, bottom));
+    }
+}
+
 internal static class ReaderTheme
 {
-    public static readonly Color Header = Color.FromArgb(223, 232, 237);
-    public static readonly Color Caption = Color.FromArgb(207, 222, 230);
-    public static readonly Color Accent = Color.FromArgb(0, 119, 75);
-    public static readonly Color AccentHover = Color.FromArgb(0, 100, 63);
-    public static readonly Color AccentLight = Color.FromArgb(205, 233, 220);
-    public static readonly Color AccentSoft = Color.FromArgb(225, 241, 233);
-    public static readonly Color Danger = Color.FromArgb(169, 48, 53);
-    public static readonly Color DangerHover = Color.FromArgb(143, 35, 42);
-    public static readonly Color Paper = Color.FromArgb(252, 253, 253);
-    public static readonly Color Surface = Color.FromArgb(246, 248, 249);
-    public static readonly Color Side = Color.FromArgb(235, 239, 242);
-    public static readonly Color Rule = Color.FromArgb(215, 223, 228);
-    public static readonly Color Ink = Color.FromArgb(35, 42, 47);
-    public static readonly Color Muted = Color.FromArgb(86, 100, 110);
-    public static readonly Color HeaderText = Color.FromArgb(46, 64, 74);
+    private static bool dark;
+    private static Color header;
+    private static Color caption;
+    private static Color accent;
+    private static Color accentHover;
+    private static Color accentLight;
+    private static Color accentSoft;
+    private static Color accentInk;
+    private static Color accentText;
+    private static Color danger;
+    private static Color dangerHover;
+    private static Color dangerInk;
+    private static Color dangerText;
+    private static Color paper;
+    private static Color surface;
+    private static Color side;
+    private static Color rule;
+    private static Color ink;
+    private static Color muted;
+    private static Color headerText;
+    private static Color card;
+    private static Color divider;
+    private static Color emptyCell;
+    private static Color disabled;
+    private static Color input;
+    private static Color webBackground;
+
+    static ReaderTheme()
+    {
+        ApplyTheme(false);
+    }
+
+    public static bool IsDark { get { return dark; } }
+    public static Color Header { get { return header; } }
+    public static Color Caption { get { return caption; } }
+    public static Color Accent { get { return accent; } }
+    public static Color AccentHover { get { return accentHover; } }
+    public static Color AccentLight { get { return accentLight; } }
+    public static Color AccentSoft { get { return accentSoft; } }
+    public static Color AccentInk { get { return accentInk; } }
+    public static Color AccentText { get { return accentText; } }
+    public static Color Danger { get { return danger; } }
+    public static Color DangerHover { get { return dangerHover; } }
+    public static Color DangerInk { get { return dangerInk; } }
+    public static Color DangerText { get { return dangerText; } }
+    public static Color Paper { get { return paper; } }
+    public static Color Surface { get { return surface; } }
+    public static Color Side { get { return side; } }
+    public static Color Rule { get { return rule; } }
+    public static Color Ink { get { return ink; } }
+    public static Color Muted { get { return muted; } }
+    public static Color HeaderText { get { return headerText; } }
+    public static Color Card { get { return card; } }
+    public static Color Divider { get { return divider; } }
+    public static Color EmptyCell { get { return emptyCell; } }
+    public static Color Disabled { get { return disabled; } }
+    public static Color Input { get { return input; } }
+    public static Color WebBackground { get { return webBackground; } }
+
+    public static void ApplyTheme(bool useDark)
+    {
+        dark = useDark;
+        if (useDark)
+        {
+            header = Color.FromArgb(30, 36, 41);
+            caption = Color.FromArgb(21, 25, 29);
+            accent = Color.FromArgb(24, 128, 86);
+            accentHover = Color.FromArgb(30, 146, 98);
+            accentLight = Color.FromArgb(40, 66, 55);
+            accentSoft = Color.FromArgb(31, 48, 40);
+            accentInk = Color.FromArgb(108, 224, 166);
+            accentText = Color.FromArgb(108, 224, 166);
+            danger = Color.FromArgb(178, 58, 63);
+            dangerHover = Color.FromArgb(198, 70, 76);
+            dangerInk = Color.FromArgb(244, 141, 145);
+            dangerText = Color.FromArgb(244, 141, 145);
+            paper = Color.FromArgb(24, 28, 32);
+            surface = Color.FromArgb(32, 37, 42);
+            side = Color.FromArgb(38, 44, 50);
+            rule = Color.FromArgb(55, 63, 70);
+            ink = Color.FromArgb(226, 231, 235);
+            muted = Color.FromArgb(150, 162, 171);
+            headerText = Color.FromArgb(218, 225, 230);
+            card = Color.FromArgb(31, 36, 41);
+            divider = Color.FromArgb(46, 53, 60);
+            emptyCell = Color.FromArgb(43, 50, 56);
+            disabled = Color.FromArgb(106, 116, 125);
+            input = Color.FromArgb(34, 40, 45);
+            webBackground = Color.FromArgb(24, 28, 32);
+        }
+        else
+        {
+            header = Color.FromArgb(223, 232, 237);
+            caption = Color.FromArgb(207, 222, 230);
+            accent = Color.FromArgb(0, 119, 75);
+            accentHover = Color.FromArgb(0, 100, 63);
+            accentLight = Color.FromArgb(205, 233, 220);
+            accentSoft = Color.FromArgb(225, 241, 233);
+            accentInk = Color.FromArgb(0, 100, 63);
+            accentText = Color.FromArgb(0, 119, 75);
+            danger = Color.FromArgb(169, 48, 53);
+            dangerHover = Color.FromArgb(143, 35, 42);
+            dangerInk = Color.FromArgb(143, 35, 42);
+            dangerText = Color.FromArgb(169, 48, 53);
+            paper = Color.FromArgb(252, 253, 253);
+            surface = Color.FromArgb(246, 248, 249);
+            side = Color.FromArgb(235, 239, 242);
+            rule = Color.FromArgb(215, 223, 228);
+            ink = Color.FromArgb(35, 42, 47);
+            muted = Color.FromArgb(86, 100, 110);
+            headerText = Color.FromArgb(46, 64, 74);
+            card = Color.White;
+            divider = Color.FromArgb(238, 242, 244);
+            emptyCell = Color.FromArgb(237, 241, 243);
+            disabled = Color.FromArgb(127, 140, 148);
+            input = Color.White;
+            webBackground = Color.White;
+        }
+    }
+
     public static readonly Font Interface = new Font("Microsoft YaHei UI", 9);
     public static readonly Font Strong = new Font("Microsoft YaHei UI", 9, FontStyle.Bold);
     public static readonly Font Display = new Font("Microsoft YaHei UI", 14, FontStyle.Bold);
@@ -161,8 +300,8 @@ internal class ReaderButton : Button
     public override Size GetPreferredSize(Size proposed)
     {
         int width = GlyphOnly ? 0 : TextRenderer.MeasureText(Text, Font).Width;
-        if (Glyph != ReaderGlyph.None) width += GlyphOnly ? 16 : 23;
-        return new Size(width + 20, 34);
+        if (Glyph != ReaderGlyph.None) width += ReaderDpi.S(this, GlyphOnly ? 16 : 23);
+        return new Size(width + ReaderDpi.S(this, 20), ReaderDpi.S(this, 34));
     }
 
     protected override void OnPaint(PaintEventArgs args)
@@ -181,7 +320,7 @@ internal class ReaderButton : Button
                 break;
             case ReaderButtonStyle.HeaderSelected:
                 fill = hovered || pressed ? ReaderTheme.AccentLight : ReaderTheme.AccentSoft;
-                foreground = ReaderTheme.AccentHover;
+                foreground = ReaderTheme.AccentInk;
                 break;
             case ReaderButtonStyle.Accent:
                 fill = hovered || pressed ? ReaderTheme.AccentHover : ReaderTheme.Accent;
@@ -202,13 +341,13 @@ internal class ReaderButton : Button
         if (!Enabled)
         {
             fill = BackColor;
-            foreground = Color.FromArgb(127, 140, 148);
+            foreground = ReaderTheme.Disabled;
             border = Color.Empty;
         }
 
         args.Graphics.Clear(BackColor);
         args.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        using (var shape = ReaderTheme.Rounded(bounds, 7))
+        using (var shape = ReaderTheme.Rounded(bounds, ReaderDpi.S(this, 7)))
         using (var brush = new SolidBrush(fill))
         {
             args.Graphics.FillPath(brush, shape);
@@ -218,29 +357,31 @@ internal class ReaderButton : Button
         }
         if (Focused && ShowFocusCues)
         {
-            bounds.Inflate(-2, -2);
-            using (var ring = ReaderTheme.Rounded(bounds, 5))
+            bounds.Inflate(-ReaderDpi.S(this, 2), -ReaderDpi.S(this, 2));
+            using (var ring = ReaderTheme.Rounded(bounds, ReaderDpi.S(this, 5)))
             using (var pen = new Pen(foreground) { DashStyle = DashStyle.Dot })
                 args.Graphics.DrawPath(pen, ring);
         }
         bool icon = Glyph != ReaderGlyph.None;
         bool iconAfter = Glyph == ReaderGlyph.Next && !GlyphOnly;
-        const int glyphWidth = 16;
+        int glyphWidth = ReaderDpi.S(this, 16);
+        int glyphGap = ReaderDpi.S(this, 6);
         var flags = TextFormatFlags.NoPadding | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
         int textWidth = GlyphOnly || DropDownIndicator ? 0 : TextRenderer.MeasureText(Text, Font, Size.Empty, flags).Width;
-        int combined = textWidth + (icon ? glyphWidth + (textWidth > 0 ? 6 : 0) : 0);
-        int x = DropDownIndicator ? 8 : Math.Max(4, (Width - combined) / 2);
+        int combined = textWidth + (icon ? glyphWidth + (textWidth > 0 ? glyphGap : 0) : 0);
+        int x = DropDownIndicator ? ReaderDpi.S(this, 8) : Math.Max(ReaderDpi.S(this, 4), (Width - combined) / 2);
         if (icon && !iconAfter)
         {
             ReaderTheme.DrawGlyph(args.Graphics, Glyph, new Rectangle(x, (Height - glyphWidth) / 2, glyphWidth, glyphWidth), foreground);
-            x += glyphWidth + 6;
+            x += glyphWidth + glyphGap;
         }
         if (!GlyphOnly)
-            TextRenderer.DrawText(args.Graphics, Text, Font, new Rectangle(x, 0, Math.Max(1, Width - x - (DropDownIndicator ? 25 : 1)), Height), foreground, flags | TextFormatFlags.EndEllipsis);
+            TextRenderer.DrawText(args.Graphics, Text, Font, new Rectangle(x, 0, Math.Max(1, Width - x - ReaderDpi.S(this, DropDownIndicator ? 25 : 1)), Height), foreground, flags | TextFormatFlags.EndEllipsis);
         if (DropDownIndicator)
-            ReaderTheme.DrawGlyph(args.Graphics, ReaderGlyph.Down, new Rectangle(Width - 21, (Height - 14) / 2, 14, 14), foreground);
+            ReaderTheme.DrawGlyph(args.Graphics, ReaderGlyph.Down,
+                new Rectangle(Width - ReaderDpi.S(this, 21), (Height - ReaderDpi.S(this, 14)) / 2, ReaderDpi.S(this, 14), ReaderDpi.S(this, 14)), foreground);
         if (iconAfter)
-            ReaderTheme.DrawGlyph(args.Graphics, Glyph, new Rectangle(x + textWidth + 6, (Height - glyphWidth) / 2, glyphWidth, glyphWidth), foreground);
+            ReaderTheme.DrawGlyph(args.Graphics, Glyph, new Rectangle(x + textWidth + glyphGap, (Height - glyphWidth) / 2, glyphWidth, glyphWidth), foreground);
     }
 
     protected override void OnMouseEnter(EventArgs args) { hovered = true; Invalidate(); base.OnMouseEnter(args); }
@@ -282,7 +423,7 @@ internal sealed class ReaderPopup : ContextMenuStrip
         base.OnSizeChanged(args);
         if (Width <= 1 || Height <= 1) return;
         // Leave room for the rounded stroke just inside the clipped window edge.
-        using (var shape = ReaderTheme.Rounded(ClientRectangle, CornerRadius))
+        using (var shape = ReaderTheme.Rounded(ClientRectangle, ReaderDpi.S(this, CornerRadius)))
             Region = new Region(shape);
     }
 }
@@ -301,7 +442,7 @@ internal sealed class ReaderPopupRenderer : ToolStripProfessionalRenderer
         var bounds = new Rectangle(1, 1, args.ToolStrip.Width - 3, args.ToolStrip.Height - 3);
         if (bounds.Width <= 0 || bounds.Height <= 0) return;
         args.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        using (var outline = ReaderTheme.Rounded(bounds, ReaderPopup.CornerRadius - 1))
+        using (var outline = ReaderTheme.Rounded(bounds, ReaderDpi.S(args.ToolStrip, ReaderPopup.CornerRadius - 1)))
         using (var pen = new Pen(ReaderTheme.Rule))
             args.Graphics.DrawPath(pen, outline);
     }
@@ -322,13 +463,13 @@ internal sealed class ReaderPopupRenderer : ToolStripProfessionalRenderer
     {
         var bounds = args.ImageRectangle;
         ReaderTheme.DrawGlyph(args.Graphics, ReaderGlyph.Check,
-            new Rectangle(bounds.X + (bounds.Width - 15) / 2, bounds.Y + (bounds.Height - 15) / 2, 15, 15), ReaderTheme.Accent);
+            new Rectangle(bounds.X + (bounds.Width - 15) / 2, bounds.Y + (bounds.Height - 15) / 2, 15, 15), ReaderTheme.AccentText);
     }
 
     protected override void OnRenderItemText(ToolStripItemTextRenderEventArgs args)
     {
         var item = args.Item as ToolStripMenuItem;
-        if (item != null && item.Checked && item.Enabled) args.TextColor = ReaderTheme.AccentHover;
+        if (item != null && item.Checked && item.Enabled) args.TextColor = ReaderTheme.AccentInk;
         args.TextFormat |= TextFormatFlags.EndEllipsis;
         base.OnRenderItemText(args);
     }
@@ -373,21 +514,29 @@ internal sealed class ReaderShelfPicker : ReaderButton
         Click += delegate { ShowShelf(); };
     }
 
+    internal void ApplyTheme()
+    {
+        menu.BackColor = ReaderTheme.Paper;
+        menu.ForeColor = ReaderTheme.Ink;
+    }
+
     private void ShowShelf()
     {
         if (menu.Visible) return;
+        menu.BackColor = ReaderTheme.Paper;
+        menu.ForeColor = ReaderTheme.Ink;
         while (menu.Items.Count > 0) menu.Items[0].Dispose();
         var screen = Screen.FromControl(this).WorkingArea;
-        int width = Math.Min(Math.Min(Math.Max(Width, 310), 380), screen.Width - 20);
+        int width = Math.Min(Math.Min(Math.Max(Width, ReaderDpi.S(this, 310)), ReaderDpi.S(this, 380)), screen.Width - ReaderDpi.S(this, 20));
         var rows = new ReaderBookList(34) { Dock = DockStyle.Fill };
         rows.LoadBooks(books, SelectedBook);
-        int rowLimit = Math.Max(1, Math.Min(8, (screen.Height - 78) / rows.ItemHeight));
+        int rowLimit = Math.Max(1, Math.Min(8, (screen.Height - ReaderDpi.S(this, 78)) / rows.ItemHeight));
         int height = Math.Max(1, Math.Min(books.Count, rowLimit)) * rows.ItemHeight;
-        var content = new Panel { Size = new Size(width, height + 42), BackColor = ReaderTheme.Paper };
+        var content = new Panel { Size = new Size(width, height + ReaderDpi.S(this, 42)), BackColor = ReaderTheme.Paper };
         var actions = new FlowLayoutPanel
         {
-            Dock = DockStyle.Bottom, Height = 42, BackColor = ReaderTheme.Surface,
-            Padding = new Padding(3, 4, 0, 0), WrapContents = false
+            Dock = DockStyle.Bottom, Height = ReaderDpi.S(this, 42), BackColor = ReaderTheme.Surface,
+            Padding = ReaderDpi.P(this, 3, 4, 0, 0), WrapContents = false
         };
         var chooseFolder = AddShelfAction(actions, "工作目录…", FolderRequested);
         if (books.Count > 0) AddShelfAction(actions, "管理书架", ManageRequested);
@@ -416,7 +565,7 @@ internal sealed class ReaderShelfPicker : ReaderButton
             SelectFromShelf(args.KeyCode == Keys.Enter ? rows.SelectedItem as Book : null);
         };
         menu.Items.Add(new ToolStripControlHost(content) { AutoSize = false, Size = content.Size, Margin = Padding.Empty });
-        menu.Show(this, new Point(0, Height + 5));
+        menu.Show(this, new Point(0, Height + ReaderDpi.S(this, 5)));
         if (!menu.Visible) return;
         ReaderStyle = ReaderButtonStyle.HeaderSelected;
         if (books.Count > 0) rows.Focus();
@@ -433,7 +582,8 @@ internal sealed class ReaderShelfPicker : ReaderButton
     private ReaderButton AddShelfAction(FlowLayoutPanel actions, string label, EventHandler action)
     {
         var button = new ReaderButton { Text = label, Font = ReaderTheme.Interface, BackColor = actions.BackColor };
-        button.Width = button.GetPreferredSize(Size.Empty).Width;
+        button.Size = button.GetPreferredSize(Size.Empty);
+        button.Margin = ReaderDpi.P(actions, 0, 0, 4, 0);
         button.Click += delegate
         {
             menu.Close();
@@ -462,15 +612,25 @@ internal sealed class ReaderShelfPicker : ReaderButton
 
 internal sealed class ReaderBookList : ListBox
 {
+    private readonly int designItemHeight;
+
     public ReaderBookList(int height)
     {
+        designItemHeight = height;
         AccessibleName = "本地小说列表";
         IntegralHeight = false;
         BackColor = ReaderTheme.Paper;
         ForeColor = ReaderTheme.Ink;
         BorderStyle = BorderStyle.None;
         DrawMode = DrawMode.OwnerDrawFixed;
-        ItemHeight = height;
+        ItemHeight = ReaderDpi.S(this, height);
+    }
+
+    protected override void OnHandleCreated(EventArgs args)
+    {
+        base.OnHandleCreated(args);
+        // 句柄创建发生在窗体自动缩放之后，此时再设一次，避免 ItemHeight 被漏掉或重复缩放。
+        ItemHeight = ReaderDpi.S(this, designItemHeight);
     }
 
     public void LoadBooks(IList<Book> books, Book current)
@@ -490,28 +650,28 @@ internal sealed class ReaderBookList : ListBox
         if (args.Index < 0) return;
         var book = (Book)Items[args.Index];
         bool selected = (args.State & DrawItemState.Selected) != 0;
-        Color foreground = selected ? ReaderTheme.AccentHover : ReaderTheme.Ink;
+        Color foreground = selected ? ReaderTheme.AccentInk : ReaderTheme.Ink;
         using (var brush = new SolidBrush(ReaderTheme.Paper)) args.Graphics.FillRectangle(brush, args.Bounds);
-        var row = Rectangle.Inflate(args.Bounds, -5, -2);
+        var row = Rectangle.Inflate(args.Bounds, -ReaderDpi.S(this, 5), -ReaderDpi.S(this, 2));
         if (selected)
         {
             args.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            using (var shape = ReaderTheme.Rounded(row, 6))
+            using (var shape = ReaderTheme.Rounded(row, ReaderDpi.S(this, 6)))
             using (var brush = new SolidBrush(ReaderTheme.AccentSoft))
                 args.Graphics.FillPath(brush, shape);
         }
-        int iconSize = Math.Max(16, row.Height / 2);
+        int iconSize = Math.Max(ReaderDpi.S(this, 16), row.Height / 2);
         ReaderTheme.DrawGlyph(args.Graphics, ReaderGlyph.Book,
-            new Rectangle(row.Left + 8, row.Top + (row.Height - iconSize) / 2, iconSize, iconSize), foreground);
+            new Rectangle(row.Left + ReaderDpi.S(this, 8), row.Top + (row.Height - iconSize) / 2, iconSize, iconSize), foreground);
         const TextFormatFlags flags = TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
-        int start = row.Left + iconSize + 17;
+        int start = row.Left + iconSize + ReaderDpi.S(this, 17);
         TextRenderer.DrawText(args.Graphics, book.ToString(), selected ? ReaderTheme.Strong : ReaderTheme.Interface,
-            new Rectangle(start, row.Top, Math.Max(1, row.Right - start - 63), row.Height), foreground, flags | TextFormatFlags.EndEllipsis);
+            new Rectangle(start, row.Top, Math.Max(1, row.Right - start - ReaderDpi.S(this, 63)), row.Height), foreground, flags | TextFormatFlags.EndEllipsis);
         string filename = book.File ?? "";
         string format = filename.EndsWith(".epub", StringComparison.OrdinalIgnoreCase) ? "EPUB" :
             filename.EndsWith(".txt", StringComparison.OrdinalIgnoreCase) ? "TXT" : "";
         TextRenderer.DrawText(args.Graphics, format, ReaderTheme.Interface,
-            new Rectangle(row.Right - 57, row.Top, 45, row.Height), ReaderTheme.Muted, flags | TextFormatFlags.Right);
+            new Rectangle(row.Right - ReaderDpi.S(this, 57), row.Top, ReaderDpi.S(this, 45), row.Height), ReaderTheme.Muted, flags | TextFormatFlags.Right);
         args.DrawFocusRectangle();
     }
 }
@@ -651,7 +811,7 @@ internal sealed class ReaderLibraryDialog : Form
         var keepFiles = LabelAt("仅从书架移除会保留文件和阅读进度，可从书架菜单恢复。",
             20, 200, 424, 32, ReaderTheme.Interface, ReaderTheme.Ink);
         var deleteFiles = LabelAt("删除文件会永久删除工作目录里的书籍文件和阅读进度。",
-            20, 235, 424, 32, ReaderTheme.Interface, ReaderTheme.DangerHover);
+            20, 235, 424, 32, ReaderTheme.Interface, ReaderTheme.DangerInk);
         var back = ActionAt("返回书架", 108, 306, 90, ReaderButtonStyle.Plain);
         var hide = ActionAt("仅从书架移除", 206, 306, 120, ReaderButtonStyle.Outline);
         var delete = ActionAt("删除文件", 334, 306, 110, ReaderButtonStyle.Danger);
@@ -711,7 +871,8 @@ internal class ReaderBar : Panel
     protected override void OnPaint(PaintEventArgs args)
     {
         base.OnPaint(args);
-        int y = RuleAtTop ? 0 : Height - 1;
+        int line = Math.Max(1, ReaderDpi.S(this, 1));
+        int y = RuleAtTop ? 0 : Height - line;
         using (var pen = new Pen(ReaderTheme.Rule))
             args.Graphics.DrawLine(pen, 0, y, Width, y);
     }
@@ -730,7 +891,7 @@ internal sealed class ReaderToolbarGroup : Panel
         args.Graphics.Clear(Parent.BackColor);
         if (Width <= 1 || Height <= 1) return;
         args.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        using (var outline = ReaderTheme.Rounded(new Rectangle(0, 0, Width - 1, Height - 1), 9))
+        using (var outline = ReaderTheme.Rounded(new Rectangle(0, 0, Width - 1, Height - 1), ReaderDpi.S(this, 9)))
         using (var fill = new SolidBrush(BackColor))
             args.Graphics.FillPath(fill, outline);
     }

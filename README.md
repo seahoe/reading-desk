@@ -93,7 +93,7 @@
 
 ## 从源码构建
 
-项目使用 C# WinForms 和 .NET Framework。构建脚本使用 Windows 自带的 64 位 .NET Framework 编译器，首次构建需要联网从 NuGet 下载脚本指定版本的 WebView2 SDK。
+项目使用 C# WinForms 和 .NET Framework（4.7 或更高，Windows 10/11 自带 4.8）。构建脚本使用 Windows 自带的 64 位 .NET Framework 编译器，首次构建需要联网从 NuGet 下载脚本指定版本的 WebView2 SDK。
 
 ### 一键构建
 

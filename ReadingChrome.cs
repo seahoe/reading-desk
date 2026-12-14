@@ -55,7 +55,7 @@ internal sealed class ReadingEye : ReadingToolWindow
         Text = "恢复操作栏";
         AccessibleName = "恢复操作栏，拖动可移动窗口";
         AccessibleRole = AccessibleRole.PushButton;
-        ClientSize = new Size(32, 30);
+        ClientSize = ReaderDpi.Sz(this, 32, 30);
         BackColor = ReaderTheme.Header;
         Cursor = Cursors.Hand;
         Opacity = QuietOpacity;
@@ -64,6 +64,8 @@ internal sealed class ReadingEye : ReadingToolWindow
         hint.SetToolTip(this, "单击恢复操作栏 · 拖动移动窗口");
         actions.Renderer = new ToolStripProfessionalRenderer(new ReaderMenuColors());
         actions.ShowImageMargin = false;
+        actions.BackColor = ReaderTheme.Paper;
+        actions.ForeColor = ReaderTheme.Ink;
         var maximize = new ToolStripMenuItem();
         maximize.Click += delegate
         {
@@ -79,7 +81,8 @@ internal sealed class ReadingEye : ReadingToolWindow
     {
         var frame = Reader.RectangleToScreen(Reader.ClientRectangle);
         var workArea = Screen.FromRectangle(frame).WorkingArea;
-        int left = Math.Max(workArea.Left, Math.Min(frame.Right - Width - 12, workArea.Right - Width));
+        int margin = ReaderDpi.S(this, 12);
+        int left = Math.Max(workArea.Left, Math.Min(frame.Right - Width - margin, workArea.Right - Width));
         int top = frame.Top - Height;
         // At the top of the monitor there is no space above the frame.
         if (top < workArea.Top || top > workArea.Bottom - Height)
@@ -93,10 +96,18 @@ internal sealed class ReadingEye : ReadingToolWindow
         if (dock.IntersectsWith(frame)) BringToFront();
     }
 
+    internal void ApplyTheme()
+    {
+        BackColor = ReaderTheme.Header;
+        actions.BackColor = ReaderTheme.Paper;
+        actions.ForeColor = ReaderTheme.Ink;
+        Invalidate();
+    }
+
     protected override void OnPaint(PaintEventArgs args)
     {
         args.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-        ReaderTheme.DrawGlyph(args.Graphics, ReaderGlyph.Eye, new Rectangle(7, 6, 18, 18), ReaderTheme.HeaderText);
+        ReaderTheme.DrawGlyph(args.Graphics, ReaderGlyph.Eye, ReaderDpi.R(this, 7, 6, 18, 18), ReaderTheme.HeaderText);
         base.OnPaint(args);
     }
 
@@ -246,6 +257,11 @@ internal sealed class ReadingBodyInput : ReadingToolWindow
         area.Inflate(-inset, -inset);
         if (area.Width > 0 && area.Height > 0) Place(area);
     }
+
+    internal void ApplyTheme()
+    {
+        BackColor = ReaderTheme.Paper;
+    }
 }
 
 internal sealed class ReadingTextBox : RichTextBox
@@ -300,26 +316,33 @@ internal sealed class ReadingSizeGrip : ReadingToolWindow
         Cursor = GetResizeCursor(edge);
     }
 
+    internal void ApplyTheme()
+    {
+        BackColor = ReaderTheme.Accent;
+    }
+
     public void AlignToReader()
     {
         var frame = Reader.RectangleToScreen(Reader.ClientRectangle);
+        int grip = ReaderDpi.S(this, GripSize);
         Rectangle bounds;
         switch (Edge)
         {
-            case SizeEdge.Top: bounds = new Rectangle(frame.Left, frame.Top, frame.Width, GripSize); break;
-            case SizeEdge.Bottom: bounds = new Rectangle(frame.Left, frame.Bottom - GripSize, frame.Width, GripSize); break;
-            case SizeEdge.Left: bounds = new Rectangle(frame.Left, frame.Top + GripSize, GripSize, frame.Height - 2 * GripSize); break;
-            default: bounds = new Rectangle(frame.Right - GripSize, frame.Top + GripSize, GripSize, frame.Height - 2 * GripSize); break;
+            case SizeEdge.Top: bounds = new Rectangle(frame.Left, frame.Top, frame.Width, grip); break;
+            case SizeEdge.Bottom: bounds = new Rectangle(frame.Left, frame.Bottom - grip, frame.Width, grip); break;
+            case SizeEdge.Left: bounds = new Rectangle(frame.Left, frame.Top + grip, grip, frame.Height - 2 * grip); break;
+            default: bounds = new Rectangle(frame.Right - grip, frame.Top + grip, grip, frame.Height - 2 * grip); break;
         }
         if (bounds.Width > 0 && bounds.Height > 0) Place(bounds);
     }
 
     private SizeEdge EdgeAt(Point point)
     {
+        int corner = ReaderDpi.S(this, 13);
         if (Edge == SizeEdge.Top || Edge == SizeEdge.Bottom)
         {
-            if (point.X < 13) return Edge | SizeEdge.Left;
-            if (point.X >= Width - 13) return Edge | SizeEdge.Right;
+            if (point.X < corner) return Edge | SizeEdge.Left;
+            if (point.X >= Width - corner) return Edge | SizeEdge.Right;
         }
         return Edge;
     }
