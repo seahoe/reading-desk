@@ -95,17 +95,37 @@
 
 项目使用 C# WinForms 和 .NET Framework。构建脚本使用 Windows 自带的 64 位 .NET Framework 编译器，首次构建需要联网从 NuGet 下载脚本指定版本的 WebView2 SDK。
 
-在 **Windows PowerShell** 中打开本目录并执行下面的命令。
+### 一键构建
+
+在 Windows 上双击 `build.cmd`，或在 Windows PowerShell 中执行：
 
 ```powershell
-.\Build.ps1
+.\build.cmd
 ```
 
-构建完成后，`ReadingDesk.exe` 会出现在当前目录。也可以通过 `-OutputName` 自定义文件名。
+构建完成后，`ReadingDesk.exe` 会出现在当前目录，并显示版本号、文件大小和 SHA256。
+
+也可以直接调用 PowerShell 脚本：
 
 ```powershell
+.\Build.ps1                          # 默认版本 1.0.0
+.\Build.ps1 -Version 1.0.1           # 自定义版本号
 .\Build.ps1 -OutputName 'ReadingDesk-Test.exe'
+.\Build.ps1 -Clean                   # 清理 EXE 和已解压的 WebView2 DLL 后重新构建
 ```
+
+### 生成发布包
+
+双击 `package.cmd`，或执行：
+
+```powershell
+.\package.cmd
+.\Package.ps1 -Version 1.0.1
+```
+
+发布包会输出到 `dist\ReadingDesk-1.0.0-win-x64.zip`，其中包含 `ReadingDesk.exe`、`README.md` 和 `LICENSE`。`build/` 和 `dist/` 已在 `.gitignore` 中排除。
+
+首次构建会从 NuGet 下载 WebView2 SDK，之后会复用 `build\webview2.nupkg`。如果下载失败，可以按脚本提示手动下载该文件放到 `build\` 目录。
 
 ## 文件与数据
 
