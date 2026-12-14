@@ -41,6 +41,14 @@ $exeDirectory = Split-Path -Parent $exe
 if ($exeDirectory -and !(Test-Path -LiteralPath $exeDirectory)) {
     $null = New-Item -ItemType Directory -Force $exeDirectory
 }
+if (Test-Path -LiteralPath $exe) {
+    try {
+        $stream = [IO.File]::Open($exe, [IO.FileMode]::Open, [IO.FileAccess]::Write, [IO.FileShare]::None)
+        $stream.Close()
+    } catch {
+        throw "Cannot write $exe because it is in use. Close the running ReadingDesk instance and run the build again."
+    }
+}
 
 $extracted = @(
     (Join-Path $build 'Microsoft.Web.WebView2.Core.dll'),
