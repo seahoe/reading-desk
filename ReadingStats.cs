@@ -777,6 +777,11 @@ internal sealed class StatsOverview : Control
         Invalidate();
     }
 
+    public int HeightForWidth(int width)
+    {
+        return width < U(520) ? U(272) : U(112);
+    }
+
     private int U(int value)
     {
         return ReaderDpi.S(this, value);
@@ -795,32 +800,69 @@ internal sealed class StatsOverview : Control
             graphics.DrawPath(pen, shape);
         }
 
-        int padding = Width < U(520) ? U(16) : U(22);
+        int padding = Width < U(520) ? U(22) : U(28);
+        string[] captions = { "年度阅读时长", "阅读天数", "自然日均" };
+        string[] values =
+        {
+            ReadingStatsFormat.Duration(totalSeconds),
+            readDays.ToString(CultureInfo.InvariantCulture) + " 天",
+            ReadingStatsFormat.Duration(averageSeconds)
+        };
+        Color[] colors = { ReaderTheme.AccentText, ReaderTheme.Ink, ReaderTheme.Ink };
+        if (Width < U(520))
+        {
+            int rowHeight = Math.Max(1, (Height - U(10)) / 3);
+            for (int index = 0; index < 3; index++)
+            {
+                int top = U(5) + index * rowHeight;
+                if (index > 0)
+                {
+                    using (var pen = new Pen(ReaderTheme.Rule))
+                        graphics.DrawLine(pen, padding, top, Width - padding, top);
+                }
+                DrawRow(graphics, padding, top, Math.Max(1, Width - padding * 2),
+                    captions[index], values[index], colors[index]);
+            }
+            return;
+        }
+
         int columnWidth = Math.Max(1, (Width - padding * 2) / 3);
-        DrawColumn(graphics, padding, columnWidth, "年度阅读时长",
-            ReadingStatsFormat.Duration(totalSeconds), ReaderTheme.AccentText);
-        DrawColumn(graphics, padding + columnWidth, columnWidth, "阅读天数",
-            readDays.ToString(CultureInfo.InvariantCulture) + " 天", ReaderTheme.Ink);
-        DrawColumn(graphics, padding + columnWidth * 2, columnWidth, "自然日均",
-            ReadingStatsFormat.Duration(averageSeconds), ReaderTheme.Ink);
+        for (int index = 0; index < 3; index++)
+        {
+            DrawColumn(graphics, padding + columnWidth * index, columnWidth,
+                captions[index], values[index], colors[index]);
+        }
         using (var pen = new Pen(ReaderTheme.Rule))
         {
-            graphics.DrawLine(pen, padding + columnWidth, U(22), padding + columnWidth, Height - U(22));
-            graphics.DrawLine(pen, padding + columnWidth * 2, U(22), padding + columnWidth * 2, Height - U(22));
+            graphics.DrawLine(pen, padding + columnWidth, U(28), padding + columnWidth, Height - U(28));
+            graphics.DrawLine(pen, padding + columnWidth * 2, U(28), padding + columnWidth * 2, Height - U(28));
         }
+    }
+
+    private void DrawRow(Graphics graphics, int left, int top, int width,
+        string caption, string value, Color color)
+    {
+        TextRenderer.DrawText(graphics, caption, CaptionFont,
+            new Rectangle(left, top + U(14), width, U(16)), ReaderTheme.Muted,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+            TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
+        TextRenderer.DrawText(graphics, value, ValueFont,
+            new Rectangle(left, top + U(32), width, U(36)), color,
+            TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
+            TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
     }
 
     private void DrawColumn(Graphics graphics, int left, int width,
         string caption, string value, Color color)
     {
-        var captionBounds = new Rectangle(left, U(22), Math.Max(1, width - U(10)), U(18));
+        var captionBounds = new Rectangle(left, U(26), Math.Max(1, width - U(16)), U(18));
         TextRenderer.DrawText(graphics, caption, CaptionFont, captionBounds, ReaderTheme.Muted,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
             TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
         Font valueFont = ValueFont;
         if (TextRenderer.MeasureText(value, ValueFont).Width > width - U(14))
             valueFont = ValueSmallFont;
-        var valueBounds = new Rectangle(left, U(43), Math.Max(1, width - U(10)), U(34));
+        var valueBounds = new Rectangle(left, U(50), Math.Max(1, width - U(16)), U(38));
         TextRenderer.DrawText(graphics, value, valueFont, valueBounds, color,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
             TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
@@ -871,7 +913,7 @@ internal sealed class ReadingHeatmap : Control
     {
         int columns = WeekColumns(year);
         metrics(width, columns, out cell, out gap);
-        return U(62) + 7 * cell + 6 * gap + U(12) + U(16) + U(14);
+        return U(76) + 7 * cell + 6 * gap + U(16) + U(14) + U(18);
     }
 
     private int U(int value)
@@ -894,11 +936,12 @@ internal sealed class ReadingHeatmap : Control
 
     private void metrics(int width, int columns, out int cellSize, out int gapSize)
     {
-        int left = width >= U(420) ? U(28) : U(8);
-        int available = Math.Max(U(40), width - left - U(18));
+        int left = width >= U(420) ? U(30) : U(8);
+        int available = Math.Max(U(40), width - left - U(22));
         gapSize = available >= U(480) ? U(3) : available >= U(300) ? U(2) : U(1);
+        if ((available - (columns - 1) * gapSize) / columns < U(3)) gapSize = U(1);
         cellSize = (available - (columns - 1) * gapSize) / columns;
-        cellSize = Math.Max(U(3), Math.Min(U(13), cellSize));
+        cellSize = Math.Max(U(2), Math.Min(U(14), cellSize));
     }
 
     protected override void OnPaint(PaintEventArgs args)
@@ -916,22 +959,22 @@ internal sealed class ReadingHeatmap : Control
 
         int columns = WeekColumns(year);
         metrics(Width, columns, out cell, out gap);
-        int leftLabel = Width >= U(420) ? U(28) : U(8);
+        int leftLabel = Width >= U(420) ? U(30) : U(8);
 
         TextRenderer.DrawText(graphics, "年度阅读足迹", TitleFont,
-            new Rectangle(U(18), U(14), Math.Max(1, Width - U(36)), U(24)), ReaderTheme.Ink,
+            new Rectangle(U(22), U(18), Math.Max(1, Width - U(44)), U(26)), ReaderTheme.Ink,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
             TextFormatFlags.NoPrefix);
 
         int days = readDays > 0 ? readDays : daily.Count(pair => pair.Value >= 60);
         string subtitle = string.Format(CultureInfo.InvariantCulture,
-            "{0} 年 · 阅读 {1} 天", year, days);        TextRenderer.DrawText(graphics, subtitle, SubtitleFont,
-            new Rectangle(U(18), U(14), Math.Max(1, Width - U(36)), U(24)), ReaderTheme.Muted,
+            "{0} 年 · 阅读 {1} 天", year, days);
+        TextRenderer.DrawText(graphics, subtitle, SubtitleFont,
+            new Rectangle(U(22), U(18), Math.Max(1, Width - U(44)), U(26)), ReaderTheme.Muted,
             TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
             TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
 
-        int monthTop = U(44);
-        int monthWidth = Math.Max(1, Width - leftLabel - U(12));
+        int monthTop = U(56);
         int offset = MondayOffset(year);
         int daysInYear = DateTime.IsLeapYear(year) ? 366 : 365;
         int lastLabelRight = int.MinValue;
@@ -951,7 +994,7 @@ internal sealed class ReadingHeatmap : Control
             lastLabelRight = x + labelWidth;
         }
 
-        int gridTop = monthTop + U(18);
+        int gridTop = monthTop + U(20);
         gridArea = new Rectangle(leftLabel, gridTop, columns * (cell + gap) - gap,
             7 * (cell + gap) - gap);
         if (cell >= U(7))
@@ -982,7 +1025,7 @@ internal sealed class ReadingHeatmap : Control
                 graphics.FillPath(brush, shape);
         }
 
-        int legendY = gridArea.Bottom + U(12);
+        int legendY = gridArea.Bottom + U(16);
         DrawLegend(graphics, legendY);
 
         if (daily.Count == 0)
@@ -1128,7 +1171,7 @@ internal sealed class RecentBooksView : Control
 
     public int HeightForWidth(int width)
     {
-        return U(48) + Math.Max(1, books.Count) * U(64) + U(12);
+        return U(54) + Math.Max(1, books.Count) * U(72) + U(16);
     }
 
     private int U(int value)
@@ -1138,7 +1181,7 @@ internal sealed class RecentBooksView : Control
 
     private Rectangle RowAt(int index)
     {
-        return new Rectangle(U(12), U(46) + index * U(64), Math.Max(1, Width - U(24)), U(60));
+        return new Rectangle(U(14), U(52) + index * U(72), Math.Max(1, Width - U(28)), U(66));
     }
 
     protected override void OnPaint(PaintEventArgs args)
@@ -1155,18 +1198,18 @@ internal sealed class RecentBooksView : Control
         }
 
         TextRenderer.DrawText(graphics, "最近阅读", TitleFont,
-            new Rectangle(U(18), U(14), Math.Max(1, Width - U(36)), U(24)), ReaderTheme.Ink,
+            new Rectangle(U(22), U(18), Math.Max(1, Width - U(44)), U(26)), ReaderTheme.Ink,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
             TextFormatFlags.NoPrefix);
         TextRenderer.DrawText(graphics, "累计阅读时长", SubtitleFont,
-            new Rectangle(U(18), U(14), Math.Max(1, Width - U(36)), U(24)), ReaderTheme.Muted,
+            new Rectangle(U(22), U(18), Math.Max(1, Width - U(44)), U(26)), ReaderTheme.Muted,
             TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
             TextFormatFlags.NoPrefix);
 
         if (books.Count == 0)
         {
             TextRenderer.DrawText(graphics, "暂无最近阅读记录", MetaFont,
-                new Rectangle(0, U(48), Width, U(60)), ReaderTheme.Muted,
+                new Rectangle(0, U(52), Width, U(66)), ReaderTheme.Muted,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter |
                 TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
             return;
@@ -1185,14 +1228,14 @@ internal sealed class RecentBooksView : Control
             if (index < books.Count - 1)
             {
                 using (var pen = new Pen(ReaderTheme.Divider))
-                    graphics.DrawLine(pen, row.Left + U(8), row.Bottom + U(2), row.Right - U(8), row.Bottom + U(2));
+                    graphics.DrawLine(pen, row.Left + U(10), row.Bottom + U(2), row.Right - U(10), row.Bottom + U(2));
             }
         }
     }
 
     private void DrawBook(Graphics graphics, RecentBookStat book, Rectangle row)
     {
-        var coverArea = new Rectangle(row.Left + U(6), row.Top + U(4), U(40), U(52));
+        var coverArea = new Rectangle(row.Left + U(8), row.Top + U(3), U(44), U(60));
         Image cover;
         lock (Covers) Covers.TryGetValue(book.CoverUrl ?? "", out cover);
         using (var shape = ReaderTheme.Rounded(coverArea, U(5)))
@@ -1214,12 +1257,12 @@ internal sealed class RecentBooksView : Control
         }
 
         int durationWidth = Math.Max(U(96), Math.Min(U(150), Width / 4));
-        int textLeft = coverArea.Right + U(14);
-        int textRight = row.Right - U(14) - durationWidth - U(10);
+        int textLeft = coverArea.Right + U(16);
+        int textRight = row.Right - U(16) - durationWidth - U(12);
         int textWidth = Math.Max(U(40), textRight - textLeft);
 
         TextRenderer.DrawText(graphics, book.Title, BookTitleFont,
-            new Rectangle(textLeft, row.Top + U(8), textWidth, U(22)), ReaderTheme.Ink,
+            new Rectangle(textLeft, row.Top + U(12), textWidth, U(22)), ReaderTheme.Ink,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
             TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
 
@@ -1230,17 +1273,17 @@ internal sealed class RecentBooksView : Control
             meta = string.IsNullOrEmpty(meta) ? progress : meta + " · " + progress;
         }
         TextRenderer.DrawText(graphics, meta ?? "", MetaFont,
-            new Rectangle(textLeft, row.Top + U(31), textWidth, U(18)), ReaderTheme.Muted,
+            new Rectangle(textLeft, row.Top + U(35), textWidth, U(18)), ReaderTheme.Muted,
             TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
             TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
 
         string duration = book.Seconds < 0 ? "—" : ReadingStatsFormat.Duration(book.Seconds);
-        var durationArea = new Rectangle(row.Right - U(14) - durationWidth, row.Top + U(7), durationWidth, U(22));
+        var durationArea = new Rectangle(row.Right - U(16) - durationWidth, row.Top + U(11), durationWidth, U(22));
         TextRenderer.DrawText(graphics, duration, DurationFont, durationArea, ReaderTheme.AccentText,
             TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
             TextFormatFlags.NoPrefix | TextFormatFlags.EndEllipsis);
         TextRenderer.DrawText(graphics, ReadingStatsFormat.RelativeDay(book.LastRead), MetaFont,
-            new Rectangle(durationArea.Left, row.Top + U(31), durationWidth, U(18)), ReaderTheme.Muted,
+            new Rectangle(durationArea.Left, row.Top + U(35), durationWidth, U(18)), ReaderTheme.Muted,
             TextFormatFlags.Right | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine |
             TextFormatFlags.NoPrefix);
     }
@@ -1381,10 +1424,10 @@ internal sealed class ReadingStatsHome : Panel
         scroller.WrapContents = false;
         scroller.AutoScroll = true;
         scroller.BackColor = ReaderTheme.Paper;
-        scroller.Padding = new Padding(24, 4, 24, 24);
-        overview.Margin = new Padding(0, 0, 0, 14);
-        heatmap.Margin = new Padding(0, 0, 0, 14);
-        recent.Margin = new Padding(0, 0, 0, 14);
+        scroller.Padding = new Padding(0, 2, 0, 20);
+        overview.Margin = new Padding(0, 0, 0, 18);
+        heatmap.Margin = new Padding(0, 0, 0, 18);
+        recent.Margin = new Padding(0, 0, 0, 18);
         footer.Margin = new Padding(0);
         footer.Font = ReaderTheme.Interface;
         footer.ForeColor = ReaderTheme.Muted;
@@ -1540,20 +1583,38 @@ internal sealed class ReadingStatsHome : Panel
         return ReaderDpi.S(this, value);
     }
 
+    private const int MaxContentWidth = 960;
+
+    private int ContentLeft(int width)
+    {
+        return Math.Max(U(24), (width - ContentWidth(width)) / 2);
+    }
+
+    private int ContentWidth(int width)
+    {
+        return Math.Max(U(200), Math.Min(U(MaxContentWidth), width - U(48)));
+    }
+
     private void LayoutPage()
     {
         int width = ClientSize.Width;
         int height = ClientSize.Height;
-        heading.SetBounds(U(24), U(18), Math.Max(U(120), width - U(300)), U(36));
-        subtitle.SetBounds(U(24), U(54), Math.Max(U(120), width - U(300)), U(20));
+        int contentLeft = ContentLeft(width);
+        int contentWidth = ContentWidth(width);
         bool narrow = width < U(560);
-        int right = Math.Max(U(12), width - U(24));
-        refreshButton.SetBounds(right - U(34), U(27), U(34), U(34));
+        int right = contentLeft + contentWidth;
+        refreshButton.SetBounds(right - U(34), U(28), U(34), U(34));
         int keyWidth = U(narrow ? 54 : 88);
         keyButton.Text = narrow ? "Key" : "API Key";
-        keyButton.SetBounds(refreshButton.Left - U(8) - keyWidth, U(27), keyWidth, U(34));
-        status.Visible = !narrow && pageState == PageState.Content;
-        status.SetBounds(Math.Max(U(24), keyButton.Left - U(104)), U(34), U(96), U(20));
+        keyButton.SetBounds(refreshButton.Left - U(8) - keyWidth, U(28), keyWidth, U(34));
+        int headerRight = narrow ? keyButton.Left - U(16) : keyButton.Left - U(110) - U(16);
+        int headerWidth = Math.Max(U(120), headerRight - contentLeft);
+        heading.SetBounds(contentLeft, U(20), headerWidth, U(36));
+        subtitle.SetBounds(contentLeft, U(57), headerWidth, U(20));
+        bool statusVisible = !narrow && pageState == PageState.Content;
+        status.Visible = statusVisible;
+        int statusLeft = Math.Max(contentLeft, keyButton.Left - U(110));
+        status.SetBounds(statusLeft, U(35), U(102), U(20));
         scroller.SetBounds(0, U(92), width, Math.Max(0, height - U(92)));
         stateArea.SetBounds(0, U(92), width, Math.Max(0, height - U(92)));
         LayoutCards();
@@ -1566,15 +1627,22 @@ internal sealed class ReadingStatsHome : Panel
         layingOut = true;
         try
         {
-            int width = Math.Max(U(180), scroller.ClientSize.Width - scroller.Padding.Horizontal);
+            int viewport = Math.Max(U(180), scroller.ClientSize.Width);
+            int width = Math.Max(U(180), Math.Min(U(MaxContentWidth), viewport - U(48)));
+            // 以页面宽度居中对齐，避免出现滚动条时整列向右偏。
+            int offset = Math.Max(0, (Width - width) / 2);
             overview.Width = width;
-            overview.Height = U(96);
+            overview.Height = overview.HeightForWidth(width);
+            overview.Margin = new Padding(offset, 0, 0, U(18));
             heatmap.Width = width;
             heatmap.Height = heatmap.HeightForWidth(width);
+            heatmap.Margin = new Padding(offset, 0, 0, U(18));
             recent.Width = width;
             recent.Height = recent.HeightForWidth(width);
+            recent.Margin = new Padding(offset, 0, 0, U(18));
             footer.Width = width;
             footer.Height = U(32);
+            footer.Margin = new Padding(offset, 0, 0, 0);
         }
         finally { layingOut = false; }
     }
