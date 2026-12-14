@@ -18,6 +18,15 @@
 
 ## 使用方法
 
+### 首页阅读统计
+
+1. 首次打开「首页」时，点「填写 API Key」。在微信读书 App 的「我 → 设置 → 微信读书 Skill」中获取 `wrk-` 开头的 Key，也可以访问 [微信读书 Skill 页面](https://weread.qq.com/r/weread-skills)。
+2. 首页展示当年每天的阅读热点图，以及年度阅读时长、阅读天数、自然日均。下方列出最近阅读的五本书和它们的累计阅读时长。
+3. 数据来自微信读书官方 Skill API，只统计微信读书账号的数据，本地小说暂不纳入统计。统计会缓存 10 分钟，也可以点右上角的刷新按钮或「窗口设置 → 刷新阅读统计」手动更新。
+4. API Key 只保存在本机 `%LOCALAPPDATA%\ReadingDesk\settings.xml`，仅用于向微信读书官方接口发起请求。
+
+> 微信读书官方在 2026 年开放了 Agent Skill API，提供书架、搜索、书籍详情、笔记、推荐和阅读统计能力。
+
 ### 微信读书
 
 1. 切到「微信读书」，在打开的网页中按提示登录。
@@ -80,7 +89,7 @@
 | 纯正文模式 | 打开一本书后按 `F9` 切换。按 `Esc` 或单击小眼睛恢复操作栏。按住小眼睛拖动窗口，拖动窗口边缘可调节大小。 |
 | 移开鼠标时隐藏 | 在「窗口设置」开启「鼠标移出隐藏，移回显示」。鼠标回到窗口原来的位置时会重新显示。 |
 | 快捷呼出 | 按 `Ctrl+Alt+R` 呼出阅读器。 |
-| 切换阅读来源 | 按 `Ctrl+Tab` 在微信读书与本地小说之间切换。 |
+| 切换页面 | 按 `Ctrl+Tab` 在首页、微信读书与本地小说之间循环切换。 |
 
 ## 从源码构建
 
@@ -107,9 +116,10 @@
 | `ReadingChrome.cs`、`ReaderTheme.cs` | 纯正文窗口、拖动手势与界面控件 |
 | `ReaderAppearance.js` | 微信读书网页的阅读样式 |
 | `ReaderFonts.cs`、`assets/fonts/` | 本地字体、内置字体资源与对应许可证 |
+| `ReadingStats.cs` | 首页阅读统计、微信读书 Skill API 调用与年度热点图 |
 | `Build.ps1` | 下载构建依赖并生成单文件 EXE |
 
-阅读进度和偏好写入 `%LOCALAPPDATA%\ReadingDesk\settings.xml`，导入后的书籍副本位于所选工作目录。旧版默认将副本放在 `%LOCALAPPDATA%\ReadingDesk\books\`，升级后可选择该目录继续读取。WebView2 网页资料保存在应用数据目录的 `web\` 下。
+阅读进度、微信读书 API Key 和偏好写入 `%LOCALAPPDATA%\ReadingDesk\settings.xml`，导入后的书籍副本位于所选工作目录。旧版默认将副本放在 `%LOCALAPPDATA%\ReadingDesk\books\`，升级后可选择该目录继续读取。WebView2 网页资料保存在应用数据目录的 `web\` 下。
 
 ## 发布到 GitHub
 

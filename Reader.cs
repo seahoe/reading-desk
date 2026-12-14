@@ -33,6 +33,8 @@ public sealed class ReaderState
     public string LocalFont { get; set; }
     public int LocalFontSize { get; set; }
     public bool LocalTab { get; set; }
+    public int ActiveView { get; set; }
+    public string WeReadApiKey { get; set; }
     public string SelectedBook { get; set; }
     public string LibraryDirectory { get; set; }
     public List<Book> Library { get; set; }
@@ -43,6 +45,13 @@ public sealed class ReaderState
         InkDepth = 100;
         LocalFontSize = 13;
     }
+}
+
+internal enum ReaderView
+{
+    Home = 0,
+    Online = 1,
+    Local = 2
 }
 
 internal static class Program
@@ -191,8 +200,10 @@ internal sealed class ReaderWindow : Form
     private static readonly string AppearanceScript = Program.ReadTextResource("ReaderAppearance.js");
     private static readonly Color PaperKey = Color.FromArgb(1, 1, 1);
     private readonly ReaderState state;
+    private readonly Panel home = new Panel();
     private readonly Panel online = new Panel();
     private readonly Panel local = new Panel();
+    private readonly ReaderButton homeMode = new ReaderButton();
     private readonly ReaderButton onlineMode = new ReaderButton();
     private readonly ReaderButton localMode = new ReaderButton();
     private readonly ReaderButton focusButton = new ReaderButton();
@@ -233,6 +244,7 @@ internal sealed class ReaderWindow : Form
     private Panel onlineToolbar;
     private Panel localToolbar;
     private Panel localFooter;
+    private ReadingStatsHome statsHome;
     private Font localTextFont;
     private TrackBar localFontSize;
     private WebView2 browser;
@@ -251,7 +263,7 @@ internal sealed class ReaderWindow : Form
     private bool windowMoving;
     private bool showingFileDialog;
     private bool contentsOpen;
-    private bool localSelected;
+    private ReaderView currentView = ReaderView.Home;
     private bool readingOnly;
     private bool pointerHidden;
     private Rectangle hoverReturnArea;
@@ -267,6 +279,8 @@ internal sealed class ReaderWindow : Form
     private int activeChapter = -1;
     private int chapterWindowStart;
     private int chapterWindowEnd;
+
+    private bool localSelected { get { return currentView == ReaderView.Local; } }
 
     public ReaderWindow()
     {
@@ -298,7 +312,8 @@ internal sealed class ReaderWindow : Form
         TopMost = state.Pinned;
 
         var pages = new Panel { Dock = DockStyle.Fill, BackColor = ReaderTheme.Paper };
-        online.Dock = local.Dock = DockStyle.Fill;
+        home.Dock = online.Dock = local.Dock = DockStyle.Fill;
+        pages.Controls.Add(home);
         pages.Controls.Add(online);
         pages.Controls.Add(local);
         Controls.Add(pages);
@@ -307,12 +322,14 @@ internal sealed class ReaderWindow : Form
         BuildReadingGrips();
         BuildOnline();
         BuildLocal();
-        SelectView(state.LocalTab, false);
+        BuildHome();
+        SelectView(InitialView(), false);
         Shown += async delegate
         {
-            if (!localSelected) InitializeOnline();
+            if (currentView == ReaderView.Online) InitializeOnline();
             await SyncShelf();
             if (localSelected && activeBook == null && shelf.SelectedBook != null) OpenSelectedBook();
+            if (currentView == ReaderView.Home) statsHome.ActivatePage();
             if (!IsDisposed) shelfTimer.Start();
         };
         shelfTimer.Interval = 2500;
@@ -350,12 +367,15 @@ internal sealed class ReaderWindow : Form
             Text = "阅读桌面", ForeColor = ReaderTheme.HeaderText, Font = ReaderTheme.Display,
             TextAlign = ContentAlignment.MiddleLeft
         };
+        ConfigureButton(homeMode, "首页", ReaderGlyph.Home, ReaderButtonStyle.Header, ReaderTheme.Header);
         ConfigureButton(onlineMode, "微信读书", ReaderGlyph.Book, ReaderButtonStyle.Header, ReaderTheme.Header);
         ConfigureButton(localMode, "本地小说", ReaderGlyph.Shelf, ReaderButtonStyle.Header, ReaderTheme.Header);
+        hints.SetToolTip(homeMode, "阅读统计首页");
         hints.SetToolTip(onlineMode, "微信读书");
         hints.SetToolTip(localMode, "本地小说");
-        onlineMode.Click += delegate { SelectView(false, true); };
-        localMode.Click += delegate { SelectView(true, true); };
+        homeMode.Click += delegate { SelectView(ReaderView.Home, true); };
+        onlineMode.Click += delegate { SelectView(ReaderView.Online, true); };
+        localMode.Click += delegate { SelectView(ReaderView.Local, true); };
         var pin = new ReaderButton();
         ConfigureButton(pin, state.Pinned ? "已置顶" : "置顶", ReaderGlyph.Pin,
             state.Pinned ? ReaderButtonStyle.HeaderSelected : ReaderButtonStyle.Header, ReaderTheme.Header);
@@ -382,7 +402,7 @@ internal sealed class ReaderWindow : Form
         focusButton.GlyphOnly = true;
         focusButton.Click += delegate { SetReadingOnly(true); };
         hints.SetToolTip(focusButton, "隐藏操作栏（F9）");
-        header.Controls.AddRange(new Control[] { mark, name, onlineMode, localMode, focusButton, pin, options });
+        header.Controls.AddRange(new Control[] { mark, name, homeMode, onlineMode, localMode, focusButton, pin, options });
         header.Layout += delegate
         {
             int width = header.ClientSize.Width;
@@ -400,33 +420,54 @@ internal sealed class ReaderWindow : Form
             name.SetBounds(59, y, 92, 34);
             int navigationStart = compact ? mark.Right + 6 : name.Right + 14;
             int room = Math.Max(0, focusButton.Left - navigationStart - 5);
-            int navigationWidth = Math.Min(110, (room - 3) / 2);
-            onlineMode.GlyphOnly = localMode.GlyphOnly = false;
-            if (navigationWidth < Math.Max(onlineMode.GetPreferredSize(Size.Empty).Width, localMode.GetPreferredSize(Size.Empty).Width))
-                onlineMode.GlyphOnly = localMode.GlyphOnly = true;
-            onlineMode.SetBounds(navigationStart, y, Math.Max(1, navigationWidth), 34);
+            homeMode.GlyphOnly = onlineMode.GlyphOnly = localMode.GlyphOnly = false;
+            int navigationWidth = Math.Min(110, Math.Max(1, (room - 6) / 3));
+            int needed = Math.Max(homeMode.GetPreferredSize(Size.Empty).Width,
+                Math.Max(onlineMode.GetPreferredSize(Size.Empty).Width,
+                    localMode.GetPreferredSize(Size.Empty).Width));
+            if (navigationWidth < needed)
+            {
+                homeMode.GlyphOnly = onlineMode.GlyphOnly = localMode.GlyphOnly = true;
+                navigationWidth = Math.Min(36, Math.Max(1, (room - 6) / 3));
+            }
+            homeMode.SetBounds(navigationStart, y, Math.Max(1, navigationWidth), 34);
+            onlineMode.SetBounds(homeMode.Right + 3, y, Math.Max(1, navigationWidth), 34);
             localMode.SetBounds(onlineMode.Right + 3, y, Math.Max(1, navigationWidth), 34);
         };
         return header;
     }
 
-    private void SelectView(bool showLocal, bool activate)
+    private ReaderView InitialView()
     {
-        if (activate && localSelected == showLocal) return;
+        if (state.ActiveView == (int)ReaderView.Local) return ReaderView.Local;
+        if (state.ActiveView == (int)ReaderView.Online) return ReaderView.Online;
+        return ReaderView.Home;
+    }
+
+    private void SelectView(ReaderView view, bool activate)
+    {
+        if (activate && currentView == view)
+        {
+            if (view == ReaderView.Home && statsHome != null) statsHome.ActivatePage();
+            return;
+        }
         if (readingOnly) SetReadingOnly(false);
         if (activate && localSelected) SaveProgress();
-        localSelected = showLocal;
-        online.Visible = !showLocal;
-        local.Visible = showLocal;
-        onlineMode.ReaderStyle = showLocal ? ReaderButtonStyle.Header : ReaderButtonStyle.HeaderSelected;
-        localMode.ReaderStyle = showLocal ? ReaderButtonStyle.HeaderSelected : ReaderButtonStyle.Header;
-        onlineMode.AccessibleDescription = showLocal ? "切换到微信读书" : "当前页面";
-        localMode.AccessibleDescription = showLocal ? "当前页面" : "切换到本地小说";
+        currentView = view;
+        home.Visible = view == ReaderView.Home;
+        online.Visible = view == ReaderView.Online;
+        local.Visible = view == ReaderView.Local;
+        homeMode.ReaderStyle = view == ReaderView.Home ? ReaderButtonStyle.HeaderSelected : ReaderButtonStyle.Header;
+        onlineMode.ReaderStyle = view == ReaderView.Online ? ReaderButtonStyle.HeaderSelected : ReaderButtonStyle.Header;
+        localMode.ReaderStyle = view == ReaderView.Local ? ReaderButtonStyle.HeaderSelected : ReaderButtonStyle.Header;
+        homeMode.AccessibleDescription = view == ReaderView.Home ? "当前页面" : "切换到阅读统计";
+        onlineMode.AccessibleDescription = view == ReaderView.Online ? "当前页面" : "切换到微信读书";
+        localMode.AccessibleDescription = view == ReaderView.Local ? "当前页面" : "切换到本地小说";
         ApplyAppearance();
         if (!activate) return;
-        if (!showLocal)
+        if (view == ReaderView.Online)
             InitializeOnline();
-        else
+        else if (view == ReaderView.Local)
         {
             UpdatePageControls();
             if (activeBook == null && shelf.SelectedBook != null) OpenSelectedBook();
@@ -436,10 +477,19 @@ internal sealed class ReaderWindow : Form
                 ScrollToOffset(activeBook.Offset);
             }
         }
+        else if (statsHome != null)
+            statsHome.ActivatePage();
         SaveQuietly();
     }
 
-    private bool CanEnterReadingOnly { get { return localSelected ? activeBook != null : IsWeReadReader(); } }
+    private bool CanEnterReadingOnly
+    {
+        get
+        {
+            if (localSelected) return activeBook != null;
+            return currentView == ReaderView.Online && IsWeReadReader();
+        }
+    }
 
     private void BuildReadingGrips()
     {
@@ -477,7 +527,7 @@ internal sealed class ReaderWindow : Form
     {
         bool show = readingOnly && Visible && !pointerHidden && WindowState != FormWindowState.Minimized && !Disposing;
         Control body = !show ? null : localSelected ? (activeBook != null ? paper : null) :
-            (IsWeReadReader() ? onlineContent : null);
+            (currentView == ReaderView.Online && IsWeReadReader() ? onlineContent : null);
         SyncReadingBodyInput(body);
         foreach (var grip in readingGrips)
         {
@@ -642,6 +692,16 @@ internal sealed class ReaderWindow : Form
             SaveQuietly();
         };
         windowOptions.Items.Add(autoHide);
+        var apiKey = new ToolStripMenuItem("微信读书 API Key…") { Padding = new Padding(0, 5, 0, 5) };
+        apiKey.Click += delegate { PromptForApiKey(); };
+        windowOptions.Items.Add(apiKey);
+        var refreshStats = new ToolStripMenuItem("刷新阅读统计") { Padding = new Padding(0, 5, 0, 5) };
+        refreshStats.Click += delegate
+        {
+            SelectView(ReaderView.Home, true);
+            if (statsHome != null) statsHome.RefreshNow();
+        };
+        windowOptions.Items.Add(refreshStats);
         windowOptions.Items.Add(new ToolStripSeparator());
         AddSettingsSlider("阅读区背景不透明度", 0, state.OpacityPercent, value =>
         {
@@ -740,7 +800,7 @@ internal sealed class ReaderWindow : Form
     {
         focusButton.Enabled = CanEnterReadingOnly;
         bool clearPaper = HasTranslucentBackground && localSelected && activeBook != null;
-        bool clearWeRead = HasTranslucentBackground && !localSelected && IsWeReadReader();
+        bool clearWeRead = HasTranslucentBackground && currentView == ReaderView.Online && IsWeReadReader();
         translucentArea = clearPaper ? paper : clearWeRead ? onlineContent : null;
         TransparencyKey = translucentArea != null ? PaperKey : Color.Empty;
         text.BackColor = paper.BackColor = clearPaper ? PaperKey : PaperColor;
@@ -853,7 +913,7 @@ internal sealed class ReaderWindow : Form
 
     private async void ForwardWebMouse(string type, Point screenPoint, MouseButtons changed, MouseButtons pressed, int clicks = 0, int delta = 0)
     {
-        if (browser == null || localSelected || (!readingOnly && translucentArea != onlineContent) || !IsWeReadReader()) return;
+        if (browser == null || currentView != ReaderView.Online || (!readingOnly && translucentArea != onlineContent) || !IsWeReadReader()) return;
         Point point = browser.PointToClient(screenPoint);
         string button;
         switch (changed)
@@ -1349,6 +1409,26 @@ internal sealed class ReaderWindow : Form
         local.Controls.Add(footer);
         local.Controls.Add(libraryBar);
         UpdatePageControls();
+    }
+
+    private void BuildHome()
+    {
+        home.BackColor = ReaderTheme.Paper;
+        statsHome = new ReadingStatsHome { Dock = DockStyle.Fill };
+        statsHome.ApiKeyProvider = delegate { return state.WeReadApiKey; };
+        statsHome.ApiKeyRequested += delegate { PromptForApiKey(); };
+        home.Controls.Add(statsHome);
+    }
+
+    private void PromptForApiKey()
+    {
+        using (var dialog = new ApiKeyDialog(state.WeReadApiKey))
+        {
+            if (dialog.ShowDialog(this) != DialogResult.OK) return;
+            state.WeReadApiKey = dialog.ApiKey;
+            SaveQuietly();
+            if (statsHome != null) statsHome.OnApiKeyChanged();
+        }
     }
 
     private void BuildFontMenu()
@@ -2215,6 +2295,7 @@ internal sealed class ReaderWindow : Form
         SaveProgress();
         state.Window = WindowState == FormWindowState.Normal ? Bounds : borderlessRestoreBounds ?? RestoreBounds;
         state.LocalTab = localSelected;
+        state.ActiveView = (int)currentView;
         string temporary = StateFile + ".tmp";
         using (var stream = File.Create(temporary))
             Serializer.Serialize(stream, state);
@@ -2291,7 +2372,9 @@ internal sealed class ReaderWindow : Form
         if ((keyData == (Keys.Control | Keys.Tab) || keyData == (Keys.Control | Keys.Shift | Keys.Tab)) &&
             !windowOptions.Visible && !shelf.DroppedDown)
         {
-            SelectView(!localSelected, true);
+            ReaderView next = currentView == ReaderView.Home ? ReaderView.Online :
+                currentView == ReaderView.Online ? ReaderView.Local : ReaderView.Home;
+            SelectView(next, true);
             return true;
         }
         if (localSelected && activeBook != null && paper.Visible && !shelf.Focused && !shelf.DroppedDown &&
