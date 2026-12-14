@@ -444,8 +444,10 @@ internal sealed class ReaderWindow : Form
             focusButton.SetBounds(pin.Left - ReaderDpi.S(header, 38), y, ReaderDpi.S(header, 33), buttonHeight);
             mark.Location = new Point(ReaderDpi.S(header, compact ? 9 : 15), y);
             name.Visible = !compact;
-            name.SetBounds(ReaderDpi.S(header, 59), y, ReaderDpi.S(header, 92), buttonHeight);
-            int navigationStart = compact ? mark.Right + ReaderDpi.S(header, 6) : name.Right + ReaderDpi.S(header, 14);
+            int nameLeft = mark.Right + ReaderDpi.S(header, compact ? 8 : 14);
+            int nameWidth = Math.Max(ReaderDpi.S(header, 60), TextRenderer.MeasureText(name.Text, name.Font).Width + ReaderDpi.S(header, 4));
+            name.SetBounds(nameLeft, y, nameWidth, buttonHeight);
+            int navigationStart = compact ? mark.Right + ReaderDpi.S(header, 6) : name.Right + ReaderDpi.S(header, 16);
             int room = Math.Max(0, focusButton.Left - navigationStart - ReaderDpi.S(header, 5));
             homeMode.GlyphOnly = onlineMode.GlyphOnly = localMode.GlyphOnly = false;
             int navigationWidth = Math.Min(ReaderDpi.S(header, 110), Math.Max(1, (room - ReaderDpi.S(header, 6)) / 3));

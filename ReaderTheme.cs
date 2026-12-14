@@ -10,10 +10,27 @@ internal enum ReaderButtonStyle { Plain, Outline, Accent, Header, HeaderSelected
 
 internal static class ReaderDpi
 {
+    private static int cached;
+
     public static int Dpi(Control control)
     {
-        int dpi = control == null ? 96 : control.DeviceDpi;
-        return dpi > 0 ? dpi : 96;
+        if (cached > 0) return cached;
+        // Control.DeviceDpi 在 System DPI aware 的 .NET Framework 进程里会一直返回 96，
+        // 而 WinForms 的自动缩放和 GDI 字体都按真实 DPI 走，两边不一致会让手写布局小一圈。
+        // 这里直接用 GDI 的真实 DPI，进程只在启动时声明一次 DPI 感知，所以缓存安全。
+        int dpi = 0;
+        try
+        {
+            using (var graphics = control != null ? control.CreateGraphics() : Graphics.FromHwnd(IntPtr.Zero))
+                dpi = (int)Math.Round(graphics.DpiX);
+        }
+        catch (Exception)
+        {
+            dpi = control == null ? 0 : control.DeviceDpi;
+        }
+        if (dpi <= 0) dpi = 96;
+        cached = dpi;
+        return cached;
     }
 
     public static int S(Control control, int value)
